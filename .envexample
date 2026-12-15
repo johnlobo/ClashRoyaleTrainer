@@ -1,0 +1,10 @@
+# Public endpoint used for the OAuth popup (no secret).
+NEXT_PUBLIC_POCKETBASE_URL=https://xxxxxx.apps.vps1.digitalpartners.es
+# Optional server-only endpoint override, otherwise the public URL above is used.
+POCKETBASE_URL=https://xxxxxxx.apps.vps1.digitalpartners.es
+# Exact browser origin, used for CSRF checks. Change for the final domain.
+PUBLIC_BASE_URL=http://localhost:3000
+# API Token for Supercell
+CR_API_TOKEN=
+# LoboBase Key
+LOBOBASE_KEY=

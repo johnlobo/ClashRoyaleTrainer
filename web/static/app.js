@@ -19,6 +19,8 @@ async function init() {
   ["#f-cuenta", "#f-min", "#f-rango"].forEach((s) =>
     $(s).addEventListener("change", render));
 
+  await completarLogin();
+
   // Renueva la sesión si quedó guardada en el navegador.
   if (pb.authStore.isValid) {
     try { await pb.collection("users").authRefresh(); } catch (_) { pb.authStore.clear(); }
@@ -26,10 +28,35 @@ async function init() {
   await actualizarSesion();
 }
 
+// Login OIDC por redirección de página completa (sin ventana emergente ni SSE).
+// authWithOAuth2() del SDK necesita /api/realtime (EventSource) y una ventana emergente; algunas
+// redes corporativas bloquean ese SSE y la ventana se queda en about:blank. Este flujo solo usa
+// peticiones normales. La URL de retorno (la propia página) debe estar registrada en Rauthy.
+const URL_RETORNO = location.origin + location.pathname;
+
 async function entrar() {
   try {
-    await pb.collection("users").authWithOAuth2({ provider: "oidc" });
-    await actualizarSesion();
+    const metodos = await pb.collection("users").listAuthMethods();
+    const prov = metodos.oauth2?.providers?.find((p) => p.name === "oidc");
+    if (!prov) throw new Error("el login no está disponible");
+    sessionStorage.setItem("oidc", JSON.stringify({ state: prov.state, verifier: prov.codeVerifier }));
+    location.assign(prov.authURL + encodeURIComponent(URL_RETORNO));
+  } catch (e) {
+    alert("No se pudo iniciar sesión: " + (e?.message || e));
+  }
+}
+
+// Al volver de Rauthy (?code=...&state=...) canjea el código por la sesión de PocketBase.
+async function completarLogin() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has("code") && !q.has("error")) return;
+  const guardado = JSON.parse(sessionStorage.getItem("oidc") || "null");
+  sessionStorage.removeItem("oidc");
+  history.replaceState(null, "", location.pathname);   // quita code/state de la barra
+  try {
+    if (q.has("error")) throw new Error(q.get("error_description") || q.get("error"));
+    if (!guardado || guardado.state !== q.get("state")) throw new Error("respuesta de login no válida, inténtalo de nuevo");
+    await pb.collection("users").authWithOAuth2Code("oidc", q.get("code"), guardado.verifier, URL_RETORNO);
   } catch (e) {
     alert("No se pudo iniciar sesión: " + (e?.message || e));
   }

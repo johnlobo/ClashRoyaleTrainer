@@ -1,0 +1,104 @@
+{
+  "tag": "#AAA00001",
+  "name": "Jugador1",
+  "collectionLevel": 2109,
+  "kingTowerLevel": 16,
+  "expLevel": 74,
+  "trophies": 14000,
+  "bestTrophies": 14000,
+  "wins": 27273,
+  "losses": 30079,
+  "battleCount": 57352,
+  "threeCrownWins": 5785,
+  "challengeCardsWon": 4788,
+  "challengeMaxWins": 10,
+  "tournamentCardsWon": 4,
+  "tournamentBattleCount": 1349,
+  "currentWinLoseStreak": -7,
+  "donations": 0,
+  "donationsReceived": 0,
+  "totalDonations": 44961,
+  "warDayWins": 127,
+  "clanCardsCollected": 242474,
+  "arena": {
+    "id": 54000144,
+    "name": "Spirit Square",
+    "rawName": "Arena_L18"
+  },
+  "leagueStatistics": {
+    "currentSeason": {
+      "trophies": 14000,
+      "bestTrophies": 5861
+    },
+    "previousSeason": {
+      "id": "2026-11",
+      "trophies": 5517,
+      "bestTrophies": 5779
+    },
+    "bestSeason": {
+      "id": "2022-05",
+      "trophies": 6207
+    }
+  },
+  "currentFavouriteCard": {
+    "name": "Wizard",
+    "id": 26000017,
+    "maxLevel": 14,
+    "maxEvolutionLevel": 3,
+    "elixirCost": 5,
+    "iconUrls": {
+      "medium": "https://api-assets.clashroyale.com/cards/300/Mej7vnv4H_3p_8qPs_N6_GKahy6HDr7pU7i9eTHS84U.png",
+      "heroMedium": "https://api-assets.clashroyale.com/cardheroes/300/Mej7vnv4H_3p_8qPs_N6_GKahy6HDr7pU7i9eTHS84U.png",
+      "evolutionMedium": "https://api-assets.clashroyale.com/cardevolutions/300/Mej7vnv4H_3p_8qPs_N6_GKahy6HDr7pU7i9eTHS84U.png"
+    },
+    "rarity": "rare"
+  },
+  "starPoints": 1734320,
+  "expPoints": 309141,
+  "legacyTrophyRoadHighScore": 6207,
+  "currentPathOfLegendSeasonResult": {
+    "leagueNumber": 2,
+    "trophies": 0,
+    "rank": null
+  },
+  "lastPathOfLegendSeasonResult": {
+    "leagueNumber": 2,
+    "trophies": 0,
+    "rank": null
+  },
+  "bestPathOfLegendSeasonResult": {
+    "leagueNumber": 8,
+    "trophies": 0,
+    "rank": null
+  },
+  "progress": {
+    "": {
+      "arena": {
+        "id": 168000050,
+        "name": "Bronze I",
+        "rawName": "AutoChessArena1_2025_Oct"
+      },
+      "trophies": 0,
+      "bestTrophies": 0
+    },
+    "seasonal-trophy-road-202612": {
+      "arena": {
+        "id": 168000203,
+        "name": "Seasonal Arena I",
+        "rawName": "SeasonalArenas_202612_Arena1"
+      },
+      "trophies": 14240,
+      "bestTrophies": 14270
+    },
+    "AutoChess_2026_Season_12": {
+      "arena": {
+        "id": 168000205,
+        "name": "Bronze I",
+        "rawName": "AutoChessArena1_2026_Season_12"
+      },
+      "trophies": 0,
+      "bestTrophies": 0
+    }
+  },
+  "totalExpPoints": 6147911
+}

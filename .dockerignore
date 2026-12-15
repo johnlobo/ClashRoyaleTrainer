@@ -1,0 +1,13 @@
+.venv/
+.git/
+.github/
+tests/
+pb/
+docs/
+fase2/
+lobo.py
+*.md
+.env
+.env.*
+__pycache__/
+.pytest_cache/

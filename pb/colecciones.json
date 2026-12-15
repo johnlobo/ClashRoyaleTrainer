@@ -1,0 +1,119 @@
+[
+  {
+    "id": "pbc_colectores",
+    "name": "colectores",
+    "type": "auth",
+    "listRule": null,
+    "viewRule": null,
+    "createRule": null,
+    "updateRule": null,
+    "deleteRule": null,
+    "passwordAuth": { "enabled": true, "identityFields": ["email"] },
+    "fields": [
+      { "id": "f_col_nombre", "name": "nombre", "type": "text" }
+    ]
+  },
+
+  {
+    "id": "pbc_batallas",
+    "name": "batallas",
+    "type": "base",
+    "listRule": "@request.auth.collectionName = \"users\"",
+    "viewRule": "@request.auth.collectionName = \"users\"",
+    "createRule": "@request.auth.collectionName = \"colectores\"",
+    "updateRule": null,
+    "deleteRule": null,
+    "fields": [
+      { "id": "f_bat_clave",        "name": "battle_key",   "type": "text", "required": true },
+      { "id": "f_bat_hora",         "name": "battle_time",  "type": "date", "required": true },
+      { "id": "f_bat_jugador",      "name": "jugador",      "type": "text", "required": true },
+      { "id": "f_bat_jugnombre",    "name": "jugador_nombre","type": "text" },
+      { "id": "f_bat_tipo",         "name": "tipo",         "type": "text" },
+      { "id": "f_bat_modo",         "name": "modo",         "type": "text" },
+      { "id": "f_bat_resultado",    "name": "resultado",    "type": "select", "required": true, "maxSelect": 1, "values": ["victoria", "derrota", "empate"] },
+      { "id": "f_bat_coronas",      "name": "coronas",      "type": "number" },
+      { "id": "f_bat_coronasriv",   "name": "coronas_rival","type": "number" },
+      { "id": "f_bat_copasini",     "name": "copas_inicio", "type": "number" },
+      { "id": "f_bat_cambiocopas",  "name": "cambio_copas", "type": "number" },
+      { "id": "f_bat_rival",        "name": "rival",        "type": "text" },
+      { "id": "f_bat_rivnombre",    "name": "rival_nombre", "type": "text" },
+      { "id": "f_bat_rivclan",      "name": "rival_clan",   "type": "text" },
+      { "id": "f_bat_mazo",         "name": "mazo",         "type": "json" },
+      { "id": "f_bat_mazoriv",      "name": "mazo_rival",   "type": "json" },
+      { "id": "f_bat_mazoid",       "name": "mazo_id",      "type": "text" },
+      { "id": "f_bat_arq",          "name": "arquetipo",    "type": "text" },
+      { "id": "f_bat_arqriv",       "name": "arquetipo_rival","type": "text" },
+      { "id": "f_bat_ncartas",      "name": "n_cartas",     "type": "number" },
+      { "id": "f_bat_crudo",        "name": "crudo",        "type": "json" }
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX idx_batallas_clave ON batallas (battle_key)",
+      "CREATE INDEX idx_batallas_hora ON batallas (battle_time)",
+      "CREATE INDEX idx_batallas_jugador ON batallas (jugador)"
+    ]
+  },
+
+  {
+    "id": "pbc_perfiles",
+    "name": "perfiles",
+    "type": "base",
+    "listRule": "@request.auth.collectionName = \"users\"",
+    "viewRule": "@request.auth.collectionName = \"users\"",
+    "createRule": "@request.auth.collectionName = \"colectores\"",
+    "updateRule": null,
+    "deleteRule": null,
+    "fields": [
+      { "id": "f_per_jugador",   "name": "jugador",      "type": "text", "required": true },
+      { "id": "f_per_nombre",    "name": "nombre",       "type": "text" },
+      { "id": "f_per_capturado", "name": "capturado",    "type": "date", "required": true },
+      { "id": "f_per_copas",     "name": "copas",        "type": "number" },
+      { "id": "f_per_mejor",     "name": "mejor_copas",  "type": "number" },
+      { "id": "f_per_victorias", "name": "victorias",    "type": "number" },
+      { "id": "f_per_derrotas",  "name": "derrotas",     "type": "number" },
+      { "id": "f_per_partidas",  "name": "partidas",     "type": "number" },
+      { "id": "f_per_nivel",     "name": "nivel",        "type": "number" },
+      { "id": "f_per_polliga",   "name": "pol_liga",     "type": "number" },
+      { "id": "f_per_poltrofeos","name": "pol_trofeos",  "type": "number" },
+      { "id": "f_per_crudo",     "name": "crudo",        "type": "json" }
+    ],
+    "indexes": [
+      "CREATE INDEX idx_perfiles_jug ON perfiles (jugador, capturado)"
+    ]
+  },
+
+  {
+    "id": "pbc_stats_dia",
+    "name": "stats_dia",
+    "type": "view",
+    "listRule": "@request.auth.collectionName = \"users\"",
+    "viewRule": "@request.auth.collectionName = \"users\"",
+    "viewQuery": "SELECT (ROW_NUMBER() OVER ()) AS id, jugador, substr(battle_time, 1, 10) AS dia, modo, COUNT(*) AS partidas, SUM(resultado = 'victoria') AS victorias, SUM(resultado = 'derrota') AS derrotas FROM batallas GROUP BY jugador, dia, modo"
+  },
+
+  {
+    "id": "pbc_stats_mazo",
+    "name": "stats_mazo",
+    "type": "view",
+    "listRule": "@request.auth.collectionName = \"users\"",
+    "viewRule": "@request.auth.collectionName = \"users\"",
+    "viewQuery": "SELECT (ROW_NUMBER() OVER ()) AS id, jugador, modo, mazo_id, COUNT(*) AS partidas, SUM(resultado = 'victoria') AS victorias FROM batallas WHERE mazo_id != '' GROUP BY jugador, modo, mazo_id"
+  },
+
+  {
+    "id": "pbc_stats_arq_rival",
+    "name": "stats_arquetipo_rival",
+    "type": "view",
+    "listRule": "@request.auth.collectionName = \"users\"",
+    "viewRule": "@request.auth.collectionName = \"users\"",
+    "viewQuery": "SELECT (ROW_NUMBER() OVER ()) AS id, jugador, modo, arquetipo_rival, COUNT(*) AS partidas, SUM(resultado = 'victoria') AS victorias, SUM(resultado = 'derrota') AS derrotas FROM batallas WHERE arquetipo_rival != '' GROUP BY jugador, modo, arquetipo_rival"
+  },
+
+  {
+    "id": "pbc_stats_carta_rival",
+    "name": "stats_carta_rival",
+    "type": "view",
+    "listRule": "@request.auth.collectionName = \"users\"",
+    "viewRule": "@request.auth.collectionName = \"users\"",
+    "viewQuery": "SELECT (ROW_NUMBER() OVER ()) AS id, jugador, json_extract(c.value, '$.id') AS carta_id, json_extract(c.value, '$.nombre') AS carta, COUNT(*) AS partidas, SUM(resultado = 'victoria') AS victorias, SUM(resultado = 'derrota') AS derrotas FROM batallas b, json_each(b.mazo_rival) c WHERE b.n_cartas = 8 GROUP BY jugador, carta_id"
+  }
+]

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clash Royale Trainer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Clash Royale Trainer</h1>
+    <div class="who">
+      <span id="usuario" class="muted"></span>
+      <button id="btn-login" class="btn">Entrar</button>
+      <button id="btn-logout" class="btn hidden">Salir</button>
+    </div>
+  </header>
+
+  <main id="app" class="hidden">
+    <section class="controls">
+      <label>Cuenta
+        <select id="f-cuenta"></select>
+      </label>
+      <label>Mínimo de partidas
+        <input id="f-min" type="number" min="1" value="5" step="1">
+      </label>
+      <label>Desde
+        <select id="f-rango">
+          <option value="0">Todo</option>
+          <option value="7">7 días</option>
+          <option value="30" selected>30 días</option>
+          <option value="90">90 días</option>
+        </select>
+      </label>
+      <span id="estado" class="muted"></span>
+    </section>
+
+    <section class="tiles" id="tiles"></section>
+
+    <section class="panel">
+      <h2>% de victorias por modo</h2>
+      <div class="chart-wrap"><canvas id="c-modo"></canvas></div>
+    </section>
+
+    <section class="panel">
+      <h2>Evolución de copas</h2>
+      <div class="chart-wrap"><canvas id="c-copas"></canvas></div>
+    </section>
+
+    <div class="grid2">
+      <section class="panel">
+        <h2>Arquetipos rivales contra los que peor voy</h2>
+        <p class="muted small">Ordenado por % de victorias. Solo con al menos el mínimo de partidas.</p>
+        <table id="t-arq"><thead><tr><th>Arquetipo rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
+      </section>
+
+      <section class="panel">
+        <h2>Cartas rivales contra las que peor voy</h2>
+        <p class="muted small">Solo partidas 1v1 de mazo único (8 cartas).</p>
+        <table id="t-carta"><thead><tr><th>Carta rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Mis mazos</h2>
+      <p class="muted small">% de victorias por mazo (8 cartas), con al menos el mínimo de partidas.</p>
+      <table id="t-mazo"><thead><tr><th>Mazo</th><th>Modo</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
+    </section>
+  </main>
+
+  <section id="bienvenida" class="panel centro">
+    <p>Entra con tu cuenta para ver tus estadísticas.</p>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/npm/pocketbase@0.26.1/dist/pocketbase.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

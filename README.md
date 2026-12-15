@@ -1,0 +1,61 @@
+# Clash Royale Trainer
+
+Entrenador personal de Clash Royale sobre [LoboBase](https://github.com/johnlobo/LoboBase).
+Recolecta de forma continua las batallas de dos cuentas y muestra estadísticas.
+
+- **Base de datos y login:** app `crtrainer` de LoboBase (PocketBase + Rauthy).
+- **Recolector:** contenedor Python propio, cada 30–60 min.
+- **Web:** contenedor propio con login de LoboBase (pendiente).
+
+## Estructura
+
+| Ruta | Qué es |
+|---|---|
+| `cr/` | Paquete del recolector (solo biblioteca estándar en ejecución) |
+| `cr/parse.py` | Parseo, clave única y normalización (funciones puras) |
+| `cr/archetypes.py` | Carta clave → arquetipo (ids confirmados en datos reales) |
+| `cr/cr_api.py` | Cliente de la API de Clash Royale |
+| `cr/pb.py` | Cliente de PocketBase (cuenta de servicio) |
+| `cr/collect.py` | Una pasada: perfil + battlelog de cada cuenta → base de datos |
+| `pb/colecciones.json` | Esquema de la app, versionado; se aplica con `lobo.py` |
+| `lobo.py` | Cliente de la API de gestión de LoboBase |
+| `tests/` | Pruebas de parseo y deduplicación sobre datos reales anonimizados |
+| `fase2/` | Análisis de vídeo (futuro, sin implementar) |
+
+## Desarrollo
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest            # pruebas de parseo y deduplicación
+```
+
+### Aplicar el esquema (solo desarrollo)
+
+```sh
+export LOBOBASE_URL=https://lobobase.vps1.digitalpartners.es
+# LOBOBASE_KEY en el entorno (nunca en git)
+python lobo.py aplicar pb/colecciones.json
+python lobo.py grupo cr-users
+```
+
+### Ejecutar el recolector
+
+Necesita `CR_API_TOKEN`, `PB_URL`, `COLECTOR_EMAIL` y `COLECTOR_PASSWORD` en el entorno
+(ver `.env.example`). La clave de la API va ligada a la IP pública del servidor.
+
+```sh
+python -m cr.collect
+```
+
+## Credenciales
+
+Tres credenciales distintas, cada una en su sitio (ninguna en git):
+
+| Credencial | Para qué | Dónde |
+|---|---|---|
+| `LOBOBASE_KEY` | Aplicar el esquema | Solo en la terminal de desarrollo |
+| Cuenta `colectores` | Que el recolector escriba | Entorno del recolector |
+| Login de Rauthy | Que la web lea | El navegador, vía el SDK |
+
+El superusuario de PocketBase no se usa nunca en el recolector ni en la web.

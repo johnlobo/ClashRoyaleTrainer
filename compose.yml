@@ -1,0 +1,19 @@
+# Despliegue detrás del Caddy del VPS. Antes: crear ./.env (chmod 600) a partir de .env.example.
+services:
+  crtrainer:
+    image: ghcr.io/johnlobo/clashroyaletrainer:latest
+    container_name: crtrainer
+    restart: unless-stopped
+    # .env (chmod 600, no versionado): CR_API_TOKEN, COLECTOR_EMAIL, COLECTOR_PASSWORD
+    env_file: .env
+    environment:
+      - PB_URL=https://crtrainer.apps.vps1.digitalpartners.es
+      - CR_INTERVAL_MIN=45
+      - TZ=Europe/Madrid
+    networks: [proxy]
+    mem_limit: 256m
+    pids_limit: 200
+
+networks:
+  proxy:
+    external: true

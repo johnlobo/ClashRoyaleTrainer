@@ -16,7 +16,7 @@ import time
 
 from flask import Flask, jsonify, send_from_directory
 
-from cr import collect
+from cr import collect, cr_api
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 PB_URL = os.environ.get("PB_URL", collect.DEFAULT_PB_URL)
@@ -24,6 +24,13 @@ INTERVAL_MIN = int(os.environ.get("CR_INTERVAL_MIN", "45"))
 
 log = logging.getLogger("web")
 app = Flask(__name__, static_folder=None)
+
+# Catálogo de cartas (iconos) para el panel: se pide a la API una vez y se cachea.
+CARTAS_TTL = 24 * 3600      # el catálogo casi no cambia
+CARTAS_REINTENTO = 300      # si la API falla teniendo caché, no insistir en cada petición
+CARTAS = {"datos": None, "hasta": 0.0}
+_cartas_lock = threading.Lock()
+ICONOS = "https://api-assets.clashroyale.com/"
 
 # Resumen de la última pasada del recolector (en memoria; se pierde al reiniciar).
 ESTADO = {"ultima": None, "arranque": None}
@@ -43,6 +50,39 @@ def config():
 @app.route("/healthz")
 def healthz():
     return "ok", 200
+
+
+def _cartas_compactas():
+    """Catálogo mínimo por id: n=nombre, i=icono, e=icono de evolución, h=icono de héroe."""
+    def url(u):
+        return u if isinstance(u, str) and u.startswith(ICONOS) else None
+
+    out = {}
+    for c in cr_api.get_cards().get("items", []):
+        iconos = c.get("iconUrls") or {}
+        out[str(c["id"])] = {"n": c.get("name"), "i": url(iconos.get("medium")),
+                             "e": url(iconos.get("evolutionMedium")),
+                             "h": url(iconos.get("heroMedium"))}
+    return out
+
+
+@app.route("/cartas.json")
+def cartas():
+    ahora = time.time()
+    with _cartas_lock:
+        if CARTAS["datos"] is None or ahora > CARTAS["hasta"]:
+            try:
+                CARTAS["datos"] = _cartas_compactas()
+                CARTAS["hasta"] = ahora + CARTAS_TTL
+            except cr_api.CRError as e:
+                log.error("No se pudo obtener el catálogo de cartas: %s", e)
+                if CARTAS["datos"] is None:
+                    return jsonify({}), 502     # el panel cae a nombres sin icono
+                CARTAS["hasta"] = ahora + CARTAS_REINTENTO   # sirve la copia antigua
+        datos = CARTAS["datos"]
+    resp = jsonify(datos)
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    return resp
 
 
 @app.route("/status")

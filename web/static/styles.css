@@ -89,3 +89,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .topbar h1 { display: flex; align-items: center; gap: 10px; }
 .logo { display: block; }
+
+/* iconos de cartas */
+.mazo { display: flex; flex-wrap: wrap; gap: 2px; margin: 2px 0 6px; }
+.carta { width: 34px; height: auto; display: block; }
+.carta.sin { width: auto; font-size: 11px; padding: 2px 5px; border: 1px solid var(--border);
+             border-radius: 6px; color: var(--text-secondary); }
+.celda-carta { display: flex; align-items: center; gap: 8px; }
+.celda-carta .carta { width: 28px; }
+label.inline { display: inline-flex; flex-direction: column; gap: 4px; font-size: 13px;
+               color: var(--text-secondary); margin: 6px 0; }
+label.inline select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
+                      background: var(--surface-1); color: var(--text-primary); font-size: 14px; }

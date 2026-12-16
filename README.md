@@ -55,6 +55,15 @@ pasada: hora, batallas nuevas/duplicadas y error por cuenta, y `sana` (`true` si
 pasada terminó sin errores). `sana: false` con `ultima_pasada: null` es normal solo durante
 el primer minuto tras arrancar. El estado vive en memoria: se reinicia con el contenedor.
 
+## Iconos de cartas
+
+`GET /cartas.json` devuelve el catálogo mínimo (id → nombre e iconos normal/evolución/héroe), pedido
+a `GET /cards` de la API de Clash Royale y cacheado 24 h en memoria. El navegador pinta los iconos
+por id, así que valen también para las batallas ya guardadas. Las imágenes se cargan desde
+`api-assets.clashroyale.com`; si el catálogo no está disponible (p. ej. la API en mantenimiento) el
+panel muestra los nombres de las cartas en texto. En los mazos guardados, `evolutionLevel` 1 es
+evolución y 2 es héroe (deducido de respuestas reales de la API).
+
 ## Credenciales
 
 Tres credenciales distintas, cada una en su sitio (ninguna en git):

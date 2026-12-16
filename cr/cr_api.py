@@ -4,6 +4,7 @@ Solo biblioteca estándar. El token se lee de CR_API_TOKEN; nunca se registra.
 Confirmado contra api.clashroyale.com/v1 el 2026-12-15:
   GET /players/%23TAG            -> perfil
   GET /players/%23TAG/battlelog  -> últimas ~30 batallas
+  GET /cards                     -> catálogo de cartas (id, nombre, iconUrls)
 La etiqueta (#TAG) se codifica como %23TAG. La clave va ligada a una IP.
 """
 
@@ -56,3 +57,7 @@ def get_player(tag):
 
 def get_battlelog(tag):
     return _get("/players/" + _tag_path(tag) + "/battlelog")
+
+
+def get_cards():
+    return _get("/cards")

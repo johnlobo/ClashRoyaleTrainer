@@ -4,19 +4,24 @@
 
 let pb = null;
 let batallas = [];   // batallas crudas (sin el campo 'crudo')
-let perfiles = [];
+let cartas = {};     // catálogo de /cartas.json: id -> {n, i, e, h}; vacío si no está disponible
 
+const { pct, esVict, clasePct, agrupar, matchups, iconoUrl } = Stats;   // ver stats.js
+
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (sel) => document.querySelector(sel);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
 async function init() {
   const cfg = await fetch("config.json").then((r) => r.json());
   pb = new PocketBase(cfg.pbUrl);
-  pb.authStore.loadFromCookie?.(document.cookie);
+  // La sesión se recupera sola del localStorage (SDK). No llamar a loadFromCookie(): con la
+  // cookie vacía borra la sesión guardada.
 
   $("#btn-login").addEventListener("click", entrar);
   $("#btn-logout").addEventListener("click", salir);
-  ["#f-cuenta", "#f-min", "#f-rango"].forEach((s) =>
+  ["#f-cuenta", "#f-min", "#f-rango", "#f-mazo"].forEach((s) =>
     $(s).addEventListener("change", render));
 
   await completarLogin();
@@ -84,15 +89,11 @@ async function cargarDatos() {
   try {
     // Sin el campo 'crudo' (enorme). Los usuarios con login pueden leer batallas.
     batallas = await pb.collection("batallas").getFullList({
-      fields: "jugador,battle_time,modo,resultado,arquetipo,arquetipo_rival,mazo,mazo_rival,mazo_id,n_cartas",
+      fields: "jugador,battle_time,tipo,copas_inicio,modo,resultado,arquetipo,arquetipo_rival,mazo,mazo_rival,mazo_id,n_cartas",
       sort: "battle_time",
       batch: 500,
     });
-    perfiles = await pb.collection("perfiles").getFullList({
-      fields: "jugador,capturado,copas",
-      sort: "capturado",
-      batch: 500,
-    });
+    cartas = await fetch("cartas.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     poblarCuentas();
     $("#estado").textContent = `${batallas.length} batallas`;
     render();
@@ -124,28 +125,6 @@ function filtradas() {
   });
 }
 
-function pct(v, p) { return p ? Math.round((100 * v) / p) : 0; }
-function esVict(b) { return b.resultado === "victoria"; }
-
-// Agrupa [{clave, partidas, victorias}] por una función de clave.
-function agrupar(rows, claveFn) {
-  const m = new Map();
-  for (const b of rows) {
-    const k = claveFn(b);
-    if (k === null || k === undefined || k === "") continue;
-    const keys = Array.isArray(k) ? k : [k];
-    for (const kk of keys) {
-      const e = m.get(kk) || { clave: kk, partidas: 0, victorias: 0 };
-      e.partidas++;
-      if (esVict(b)) e.victorias++;
-      m.set(kk, e);
-    }
-  }
-  return [...m.values()];
-}
-
-function clasePct(p) { return p < 45 ? "lo" : p > 55 ? "hi" : ""; }
-
 // --- render ---------------------------------------------------------------
 
 let charts = {};
@@ -155,10 +134,11 @@ function render() {
   const min = Math.max(1, Number($("#f-min").value) || 1);
   tiles(rows);
   chartModo(rows);
-  chartCopas();
+  chartCopas(rows);
   tablaArquetipos(rows, min);
   tablaCartas(rows, min);
   tablaMazos(rows, min);
+  tablaEnfrentamientos(rows, min);
 }
 
 function tiles(rows) {
@@ -208,28 +188,34 @@ function chartModo(rows) {
   });
 }
 
-function chartCopas() {
-  const cuenta = $("#f-cuenta").value;
-  const serie = (tag, color) => {
-    const pts = perfiles.filter((p) => p.jugador === tag && p.copas != null)
-      .map((p) => ({ x: p.capturado, y: p.copas }));
-    return { label: tag, data: pts, borderColor: color, backgroundColor: color,
-             borderWidth: 2, pointRadius: 0, tension: 0.2 };
-  };
-  const cuentas = cuenta ? [cuenta] : [...new Set(perfiles.map((p) => p.jugador))].sort();
+function chartCopas(rows) {
+  const serie = Stats.serieCopas(rows);
+  const cuentas = Object.keys(serie).sort();
   const colores = [css("--series-1"), css("--series-2")];
-  const datasets = cuentas.map((t, i) => serie(t, colores[i % colores.length]));
+  const datasets = cuentas.map((t, i) => ({
+    label: t, data: serie[t], borderColor: colores[i % colores.length],
+    backgroundColor: colores[i % colores.length], borderWidth: 2, pointRadius: 0, tension: 0,
+  }));
+  // Cuentas visibles sin copas de escalera (p. ej. Camino de Leyendas no informa copas por partida).
+  const visibles = [...new Set(rows.map((b) => b.jugador))].sort();
+  const sin = visibles.filter((c) => !serie[c]);
+  $("#copas-nota").textContent = !visibles.length ? ""
+    : !cuentas.length ? "Sin copas de escalera en este periodo."
+    : sin.length ? `${sin.join(", ")}: sin copas de escalera (Camino de Leyendas y duelos no las informan por partida).` : "";
+  const fecha = (ms) => new Date(ms).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   dibujar("#c-copas", {
     type: "line",
     data: { datasets },
     options: {
-      responsive: true, maintainAspectRatio: false, parsing: false,
+      responsive: true, maintainAspectRatio: false, parsing: false, animation: false,
       scales: {
-        x: { type: "category", labels: [...new Set(perfiles.map((p) => p.capturado))].sort(),
-             ticks: { color: css("--text-secondary"), maxTicksLimit: 8 } },
+        x: { type: "linear", ticks: { color: css("--text-secondary"), maxTicksLimit: 8, callback: (v) => fecha(v) } },
         y: { ticks: { color: css("--text-secondary") } },
       },
-      plugins: { legend: { display: datasets.length > 1, labels: { color: css("--text-primary") } } },
+      plugins: {
+        legend: { display: datasets.length > 1, labels: { color: css("--text-primary") } },
+        tooltip: { callbacks: { title: (it) => fecha(it[0].parsed.x) } },
+      },
     },
   });
 }
@@ -245,29 +231,59 @@ function tablaArquetipos(rows, min) {
     .filter((x) => x.partidas >= min)
     .sort((a, b) => pct(a.victorias, a.partidas) - pct(b.victorias, b.partidas));
   $("#t-arq tbody").innerHTML = g.length
-    ? g.map((x) => filaTabla(x.clave, x.partidas, x.victorias)).join("")
+    ? g.map((x) => filaTabla(esc(x.clave), x.partidas, x.victorias)).join("")
     : `<tr><td colspan="4" class="muted">Sin datos con ${min}+ partidas.</td></tr>`;
+}
+
+// --- cartas e iconos --------------------------------------------------------
+
+function iconoCarta(c) {
+  const url = iconoUrl(c, cartas);
+  const nombre = cartas[String(c.id)]?.n || c.nombre || "?";
+  const extra = [c.nivel ? `nivel ${c.nivel}/${c.nivel_max}` : "",
+                 c.evolucion === 1 ? "evolución" : c.evolucion === 2 ? "héroe" : ""].filter(Boolean).join(" · ");
+  const titulo = esc(extra ? `${nombre} (${extra})` : nombre);
+  return url
+    ? `<img class="carta" src="${esc(url)}" alt="${esc(nombre)}" title="${titulo}" loading="lazy">`
+    : `<span class="carta sin" title="${titulo}">${esc(nombre)}</span>`;
+}
+
+function mazoIconos(mazo) {
+  return `<div class="mazo">${(mazo || []).map(iconoCarta).join("")}</div>`;
+}
+
+// mazo_id -> versión más reciente del mazo (los niveles y la evolución activa pueden variar).
+function mazosPorId(rows) {
+  const m = new Map();
+  for (const b of rows) if (b.mazo_id) m.set(b.mazo_id, b.mazo || []);
+  return m;
 }
 
 function tablaCartas(rows, min) {
   // Solo 1v1 de 8 cartas; una fila por carta del mazo rival.
   const unoVuno = rows.filter((b) => b.n_cartas === 8);
-  const g = agrupar(unoVuno, (b) => (b.mazo_rival || []).map((c) => c.nombre))
+  const info = new Map();   // id -> carta (para icono y nombre)
+  for (const b of unoVuno) for (const c of b.mazo_rival || []) info.set(c.id, c);
+  const g = agrupar(unoVuno, (b) => (b.mazo_rival || []).map((c) => c.id))
     .filter((x) => x.partidas >= min)
     .sort((a, b) => pct(a.victorias, a.partidas) - pct(b.victorias, b.partidas))
     .slice(0, 20);
   $("#t-carta tbody").innerHTML = g.length
-    ? g.map((x) => filaTabla(x.clave, x.partidas, x.victorias)).join("")
+    ? g.map((x) => {
+        const c = info.get(x.clave);
+        const nombre = cartas[String(x.clave)]?.n || c?.nombre || x.clave;
+        const icono = iconoUrl({ id: x.clave, evolucion: 0 }, cartas);
+        const img = icono ? `<img class="carta" src="${esc(icono)}" alt="" loading="lazy">` : "";
+        return filaTabla(`<span class="celda-carta">${img}${esc(nombre)}</span>`, x.partidas, x.victorias);
+      }).join("")
     : `<tr><td colspan="4" class="muted">Sin datos con ${min}+ partidas.</td></tr>`;
 }
 
 function tablaMazos(rows, min) {
   const soloMazo = rows.filter((b) => b.mazo_id);
-  const etiqueta = new Map();   // mazo_id -> nombres de cartas (primera vez visto)
+  const mazos = mazosPorId(soloMazo);
   const modo = new Map();
   for (const b of soloMazo) {
-    if (!etiqueta.has(b.mazo_id))
-      etiqueta.set(b.mazo_id, (b.mazo || []).map((c) => c.nombre).sort().join(", "));
     if (!modo.has(b.mazo_id)) modo.set(b.mazo_id, new Set());
     modo.get(b.mazo_id).add(b.modo);
   }
@@ -277,12 +293,48 @@ function tablaMazos(rows, min) {
   $("#t-mazo tbody").innerHTML = g.length
     ? g.map((x) => {
         const w = pct(x.victorias, x.partidas);
-        const m = [...(modo.get(x.clave) || [])].join(", ");
-        return `<tr><td><div class="deck">${etiqueta.get(x.clave) || x.clave}</div></td>
+        const m = [...(modo.get(x.clave) || [])].map(esc).join(", ");
+        return `<tr><td>${mazoIconos(mazos.get(x.clave))}</td>
           <td>${m}</td><td class="num">${x.partidas}</td><td class="num">${x.victorias}</td>
           <td class="num wr ${clasePct(w)}">${w}%</td></tr>`;
       }).join("")
     : `<tr><td colspan="5" class="muted">Sin mazos con ${min}+ partidas.</td></tr>`;
+}
+
+// Enfrentamientos: mi mazo contra cada arquetipo rival, del peor al mejor %.
+function tablaEnfrentamientos(rows, min) {
+  const soloMazo = rows.filter((b) => b.mazo_id);
+  const mazos = mazosPorId(soloMazo);
+
+  // Selector de mazo: los que tienen alguna partida, de más a menos jugados.
+  const sel = $("#f-mazo");
+  const previo = sel.value;
+  const uso = agrupar(soloMazo, (b) => b.mazo_id).filter((u) => u.partidas >= min)
+    .sort((a, b) => b.partidas - a.partidas);
+  const arq = new Map();
+  for (const b of soloMazo) arq.set(b.mazo_id, b.arquetipo || "Otro");
+  const vistos = new Map();
+  sel.innerHTML = `<option value="">Todos los mazos</option>` + uso.map((u) => {
+    const base = arq.get(u.clave);
+    const n = (vistos.get(base) || 0) + 1; vistos.set(base, n);
+    return `<option value="${esc(u.clave)}">${esc(base)}${n > 1 ? " #" + n : ""} · ${u.partidas} partidas</option>`;
+  }).join("");
+  sel.value = uso.some((u) => u.clave === previo) ? previo : "";
+
+  const mazoId = sel.value;
+  $("#mazo-elegido").innerHTML = mazoId ? mazoIconos(mazos.get(mazoId)) : "";
+  const g = matchups(rows, min, mazoId);
+  const ocultas = matchups(rows, 1, mazoId).length - g.length;
+  $("#t-enf tbody").innerHTML = g.length
+    ? g.map((x) => {
+        const w = pct(x.victorias, x.partidas);
+        return `<tr><td>${mazoId ? "" : mazoIconos(mazos.get(x.mazo_id))}${esc(x.arquetipo)}</td>
+          <td class="num">${x.partidas}</td><td class="num">${x.victorias}</td>
+          <td class="num wr ${clasePct(w)}">${w}%</td></tr>`;
+      }).join("")
+    : `<tr><td colspan="4" class="muted">Sin enfrentamientos con ${min}+ partidas.</td></tr>`;
+  $("#enf-ocultos").textContent = ocultas > 0
+    ? `${ocultas} enfrentamiento(s) con menos de ${min} partidas no se muestran (muestra demasiado pequeña).` : "";
 }
 
 init();

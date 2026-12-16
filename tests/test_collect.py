@@ -152,3 +152,64 @@ def test_status(entorno):
     r = cliente.get("/status").get_json()
     assert r["sana"] is True and r["recolector_activo"] is True
     assert r["ultima_pasada"]["cuentas"]["#AAA00001"]["nuevas"] > 0
+
+
+# --- /cartas.json (catálogo de iconos) --------------------------------------
+
+CATALOGO = {"items": [
+    {"id": 26000017, "name": "Wizard", "iconUrls": {
+        "medium": "https://api-assets.clashroyale.com/cards/300/a.png",
+        "evolutionMedium": "https://api-assets.clashroyale.com/cardevolutions/300/a.png",
+        "heroMedium": "https://evil.example.test/x.png"}},          # URL ajena: se descarta
+    {"id": 26000000, "name": "Knight", "iconUrls": {"medium": "https://api-assets.clashroyale.com/cards/300/k.png"}},
+]}
+
+
+@pytest.fixture
+def cartas_server(monkeypatch):
+    from web import server
+    server.CARTAS.update({"datos": None, "hasta": 0.0})
+    llamadas = []
+
+    def get_cards():
+        llamadas.append(1)
+        return CATALOGO
+
+    monkeypatch.setattr(cr_api, "get_cards", get_cards)
+    return server, server.app.test_client(), llamadas
+
+
+def test_cartas_json_compacto_y_solo_iconos_de_supercell(cartas_server):
+    _, cliente, _ = cartas_server
+    d = cliente.get("/cartas.json").get_json()
+    assert d["26000017"]["n"] == "Wizard"
+    assert d["26000017"]["e"].endswith("cardevolutions/300/a.png")
+    assert d["26000017"]["h"] is None          # URL fuera de api-assets.clashroyale.com
+    assert d["26000000"]["e"] is None and d["26000000"]["i"].endswith("k.png")
+
+
+def test_cartas_json_se_cachea(cartas_server):
+    _, cliente, llamadas = cartas_server
+    cliente.get("/cartas.json"); cliente.get("/cartas.json"); cliente.get("/cartas.json")
+    assert len(llamadas) == 1
+
+
+def test_cartas_json_sin_cache_y_api_caida_da_502_vacio(cartas_server, monkeypatch):
+    server, cliente, _ = cartas_server
+
+    def falla():
+        raise cr_api.CRError("HTTP 503 al pedir /cards")
+
+    monkeypatch.setattr(cr_api, "get_cards", falla)
+    r = cliente.get("/cartas.json")
+    assert r.status_code == 502 and r.get_json() == {}
+
+
+def test_cartas_json_con_cache_y_api_caida_sirve_la_copia_antigua(cartas_server, monkeypatch):
+    server, cliente, _ = cartas_server
+    assert cliente.get("/cartas.json").status_code == 200
+    server.CARTAS["hasta"] = 0.0               # caducada
+    monkeypatch.setattr(cr_api, "get_cards",
+                        lambda: (_ for _ in ()).throw(cr_api.CRError("caída")))
+    r = cliente.get("/cartas.json")
+    assert r.status_code == 200 and "26000017" in r.get_json()

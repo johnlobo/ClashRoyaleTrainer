@@ -50,7 +50,8 @@
     </section>
 
     <section class="panel">
-      <h2>Evolución de copas</h2>
+      <h2>Evolución de copas (escalera)</h2>
+      <p id="copas-nota" class="muted small"></p>
       <div class="chart-wrap"><canvas id="c-copas"></canvas></div>
     </section>
 
@@ -73,6 +74,17 @@
       <p class="muted small">% de victorias por mazo (8 cartas), con al menos el mínimo de partidas.</p>
       <table id="t-mazo"><thead><tr><th>Mazo</th><th>Modo</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
     </section>
+
+    <section class="panel">
+      <h2>Mi mazo contra cada arquetipo rival</h2>
+      <p class="muted small">Del peor al mejor resultado. Solo partidas de mazo único (8 cartas) con al menos el mínimo de partidas.</p>
+      <label class="inline">Mazo
+        <select id="f-mazo"></select>
+      </label>
+      <div id="mazo-elegido"></div>
+      <table id="t-enf"><thead><tr><th>Arquetipo rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
+      <p id="enf-ocultos" class="muted small"></p>
+    </section>
   </main>
 
   <section id="bienvenida" class="panel centro">
@@ -81,6 +93,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/pocketbase@0.26.1/dist/pocketbase.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <script src="stats.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

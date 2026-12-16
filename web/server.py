@@ -25,6 +25,9 @@ INTERVAL_MIN = int(os.environ.get("CR_INTERVAL_MIN", "45"))
 log = logging.getLogger("web")
 app = Flask(__name__, static_folder=None)
 
+# Resumen de la última pasada del recolector (en memoria; se pierde al reiniciar).
+ESTADO = {"ultima": None, "arranque": None}
+
 
 @app.route("/")
 def index():
@@ -42,6 +45,22 @@ def healthz():
     return "ok", 200
 
 
+@app.route("/status")
+def status():
+    """Estado del recolector: última pasada y resultado por cuenta.
+
+    No expone credenciales ni datos de batallas; solo contadores y mensajes de error.
+    """
+    ultima = ESTADO["ultima"]
+    return jsonify({
+        "intervalo_min": INTERVAL_MIN,
+        "recolector_activo": ESTADO["arranque"] is not None,
+        "arranque": ESTADO["arranque"],
+        "ultima_pasada": ultima,
+        "sana": bool(ultima and ultima["ok"]),
+    })
+
+
 @app.route("/<path:path>")
 def static_files(path):
     return send_from_directory(STATIC, path)
@@ -54,9 +73,12 @@ def collector_loop():
     """
     while True:
         try:
-            collect.main()
+            ESTADO["ultima"] = collect.run()
         except Exception as e:  # nunca debe tumbar el hilo
             log.exception("Fallo inesperado en la pasada del recolector: %s", e)
+            ESTADO["ultima"] = {"inicio": collect._ahora(), "fin": collect._ahora(),
+                                "ok": False, "error": "Fallo inesperado: %s" % type(e).__name__,
+                                "cuentas": {}}
         time.sleep(INTERVAL_MIN * 60)
 
 
@@ -64,6 +86,7 @@ def start_collector():
     if os.environ.get("CR_DISABLE_COLLECTOR") == "1":
         log.info("Recolector deshabilitado (CR_DISABLE_COLLECTOR=1)")
         return
+    ESTADO["arranque"] = collect._ahora()
     t = threading.Thread(target=collector_loop, name="colector", daemon=True)
     t.start()
     log.info("Recolector en marcha, cada %d min", INTERVAL_MIN)

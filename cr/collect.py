@@ -13,6 +13,7 @@ Variables de entorno:
   CR_ACCOUNTS        etiquetas separadas por comas (por defecto las dos cuentas)
 """
 
+import datetime
 import logging
 import os
 import sys
@@ -49,37 +50,59 @@ def collect_account(pb, tag):
     return creadas, duplicadas
 
 
-def main():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+def run():
+    """Una pasada completa. Devuelve un resumen para /status y para main().
+
+    {"inicio", "fin", "ok", "error", "cuentas": {tag: {"nuevas", "duplicadas", "error"}}}
+    """
+    resumen = {"inicio": _ahora(), "fin": None, "ok": False, "error": None, "cuentas": {}}
 
     pb_url = os.environ.get("PB_URL", DEFAULT_PB_URL)
     email = os.environ.get("COLECTOR_EMAIL")
     password = os.environ.get("COLECTOR_PASSWORD")
     if not email or not password:
-        log.error("Faltan COLECTOR_EMAIL o COLECTOR_PASSWORD")
-        return 2
+        resumen["error"] = "Faltan COLECTOR_EMAIL o COLECTOR_PASSWORD"
+        log.error("%s", resumen["error"])
+        resumen["fin"] = _ahora()
+        return resumen
 
     pb = PocketBase(pb_url)
     try:
         pb.login_colector(email, password)
     except PBError as e:
+        resumen["error"] = str(e)
         log.error("%s", e)
-        return 2
+        resumen["fin"] = _ahora()
+        return resumen
 
-    total_nuevas = 0
-    fallo = False
     for tag in _accounts():
+        cuenta = {"nuevas": 0, "duplicadas": 0, "error": None}
         try:
-            creadas, _ = collect_account(pb, tag)
-            total_nuevas += creadas
+            cuenta["nuevas"], cuenta["duplicadas"] = collect_account(pb, tag)
         except (cr_api.CRError, PBError) as e:
-            # Un fallo en una cuenta no debe impedir las demás; se reintenta
-            # en la siguiente pasada. No se pierden datos: nada se borra.
+            # Un fallo en una cuenta no impide las demás; se reintenta en la
+            # siguiente pasada. No se pierden datos: nada se borra.
+            cuenta["error"] = str(e)
             log.error("Cuenta %s: %s", tag, e)
-            fallo = True
+        resumen["cuentas"][tag] = cuenta
 
-    log.info("Pasada completa: %d batallas nuevas en total", total_nuevas)
-    return 1 if fallo else 0
+    resumen["ok"] = all(c["error"] is None for c in resumen["cuentas"].values())
+    resumen["fin"] = _ahora()
+    log.info("Pasada completa: %d batallas nuevas en total",
+             sum(c["nuevas"] for c in resumen["cuentas"].values()))
+    return resumen
+
+
+def _ahora():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    r = run()
+    if r["error"]:
+        return 2
+    return 0 if r["ok"] else 1
 
 
 if __name__ == "__main__":

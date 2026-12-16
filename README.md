@@ -48,6 +48,13 @@ Necesita `CR_API_TOKEN`, `PB_URL`, `COLECTOR_EMAIL` y `COLECTOR_PASSWORD` en el 
 python -m cr.collect
 ```
 
+## Estado del recolector
+
+`GET /status` (detrás de Authelia, como el resto de la web) devuelve JSON con la última
+pasada: hora, batallas nuevas/duplicadas y error por cuenta, y `sana` (`true` si la última
+pasada terminó sin errores). `sana: false` con `ultima_pasada: null` es normal solo durante
+el primer minuto tras arrancar. El estado vive en memoria: se reinicia con el contenedor.
+
 ## Credenciales
 
 Tres credenciales distintas, cada una en su sitio (ninguna en git):

@@ -24,11 +24,11 @@
   </header>
 
   <main id="app" class="hidden">
-    <section class="controls">
+    <section class="controls" id="filtros">
       <label>Cuenta
         <select id="f-cuenta"></select>
       </label>
-      <label>Mínimo de partidas
+      <label id="l-min">Mínimo de partidas
         <input id="f-min" type="number" min="1" value="5" step="1">
       </label>
       <label>Desde
@@ -42,6 +42,14 @@
       <span id="estado" class="muted"></span>
     </section>
 
+    <nav class="tabs" role="tablist" aria-label="Secciones">
+      <button role="tab" data-tab="resumen">Resumen</button>
+      <button role="tab" data-tab="rivales">Rivales</button>
+      <button role="tab" data-tab="mazos">Mazos</button>
+      <button role="tab" data-tab="videos">Vídeos</button>
+    </nav>
+
+    <div class="tab" id="tab-resumen" role="tabpanel">
     <section class="tiles" id="tiles"></section>
 
     <section class="panel">
@@ -61,6 +69,9 @@
       <div class="chart-wrap"><canvas id="c-pol"></canvas></div>
     </section>
 
+    </div>
+
+    <div class="tab hidden" id="tab-rivales" role="tabpanel">
     <div class="grid2">
       <section class="panel">
         <h2>Arquetipos rivales contra los que peor voy</h2>
@@ -74,7 +85,9 @@
         <table id="t-carta"><thead><tr><th>Carta rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
       </section>
     </div>
+    </div>
 
+    <div class="tab hidden" id="tab-mazos" role="tabpanel">
     <section class="panel">
       <h2>Mis mazos</h2>
       <p class="muted small">% de victorias por mazo (8 cartas), con al menos el mínimo de partidas.</p>
@@ -92,6 +105,9 @@
       <p id="enf-ocultos" class="muted small"></p>
     </section>
 
+    </div>
+
+    <div class="tab hidden" id="tab-videos" role="tabpanel">
     <section class="panel" id="panel-videos">
       <h2>Partidas en vídeo</h2>
       <p id="v-sin-coleccion" class="muted hidden">Falta crear la colección «videos» en PocketBase: aplica el esquema con <code>python lobo.py aplicar pb/colecciones.json</code>.</p>
@@ -136,6 +152,7 @@
         <table id="t-videos"><thead><tr><th>Fecha</th><th>Cuenta</th><th>Modo</th><th>Resultado</th><th>Rival</th><th>Duración</th><th>Marcas</th><th>Estado</th><th></th></tr></thead><tbody></tbody></table>
       </div>
     </section>
+    </div>
   </main>
 
   <section id="bienvenida" class="panel centro">

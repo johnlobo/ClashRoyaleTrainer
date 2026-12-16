@@ -8,6 +8,8 @@ let cartas = {};     // catálogo de /cartas.json: id -> {n, i, e, h}; vacío si
 
 const { pct, esVict, clasePct, agrupar, matchups, iconoUrl } = Stats;   // ver stats.js
 
+Chart.defaults.animation = false;   // sin animaciones: al cambiar de pestaña las barras parpadeaban
+
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (sel) => document.querySelector(sel);
@@ -25,6 +27,7 @@ async function init() {
     $(s).addEventListener("change", render));
 
   iniciarVideos();           // videos.js
+  iniciarTabs();
   await completarLogin();
 
   // Renueva la sesión si quedó guardada en el navegador.
@@ -81,6 +84,35 @@ async function actualizarSesion() {
   $("#bienvenida").classList.toggle("hidden", dentro);
   $("#usuario").textContent = dentro ? (pb.authStore.record?.email || "") : "";
   if (dentro) await cargarDatos();
+}
+
+// --- pestañas ----------------------------------------------------------------
+
+const TABS = ["resumen", "rivales", "mazos", "videos"];
+// Los filtros de cuenta/fechas valen para las tres primeras; el mínimo de partidas solo para las tablas.
+const FILTROS = { resumen: ["#filtros"], rivales: ["#filtros", "#l-min"], mazos: ["#filtros", "#l-min"], videos: [] };
+
+function mostrarTab(nombre) {
+  if (!TABS.includes(nombre)) nombre = "resumen";
+  for (const t of TABS) {
+    $("#tab-" + t).classList.toggle("hidden", t !== nombre);
+    const b = document.querySelector(`.tabs [data-tab="${t}"]`);
+    b.classList.toggle("activa", t === nombre);
+    b.setAttribute("aria-selected", String(t === nombre));
+  }
+  $("#filtros").classList.toggle("hidden", !FILTROS[nombre].includes("#filtros"));
+  $("#l-min").classList.toggle("hidden", !FILTROS[nombre].includes("#l-min"));
+  if (location.hash !== "#" + nombre) history.replaceState(null, "", "#" + nombre);
+  // los gráficos dibujados mientras su pestaña estaba oculta no tienen tamaño hasta que se ven
+  Object.values(charts).forEach((c) => { c.resize(); c.update("none"); });   // sin animación
+}
+
+function iniciarTabs() {
+  document.querySelector(".tabs").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-tab]");
+    if (b) mostrarTab(b.dataset.tab);
+  });
+  mostrarTab(location.hash.slice(1));
 }
 
 // --- carga de datos --------------------------------------------------------

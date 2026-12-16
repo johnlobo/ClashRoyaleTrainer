@@ -123,3 +123,10 @@ label.ancho { display: flex; } label.ancho textarea { width: 100%; padding: 8px 
   border-radius: 8px; background: var(--surface-1); color: var(--text-primary); font: inherit; resize: vertical; }
 td.acciones { white-space: nowrap; text-align: right; } td.acciones .btn { padding: 5px 12px; font-size: 13px; }
 .btn:disabled { opacity: .5; cursor: default; }
+
+/* pestañas */
+.tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 18px; border-bottom: 1px solid var(--border); }
+.tabs button { padding: 10px 18px; border: none; border-bottom: 3px solid transparent; background: none;
+               color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tabs button:hover { color: var(--text-primary); }
+.tabs button.activa { color: var(--series-1); border-bottom-color: var(--series-1); }

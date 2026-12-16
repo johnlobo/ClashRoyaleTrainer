@@ -10,8 +10,12 @@ services:
       - PB_URL=https://crtrainer.apps.vps1.digitalpartners.es
       - CR_INTERVAL_MIN=45
       - TZ=Europe/Madrid
+    volumes:
+      # Vídeos de partidas. La carpeta debe pertenecer al usuario 10001: chown 10001:10001 ./videos
+      # Copia de seguridad: NO entra en las de LoboBase; cópiala aparte si te importa conservarlos.
+      - ./videos:/data/videos
     networks: [proxy]
-    mem_limit: 256m
+    mem_limit: 512m          # convertir vídeo con ffmpeg necesita más que los 256m de antes
     pids_limit: 200
 
 networks:

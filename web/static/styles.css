@@ -101,3 +101,25 @@ label.inline { display: inline-flex; flex-direction: column; gap: 4px; font-size
                color: var(--text-secondary); margin: 6px 0; }
 label.inline select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
                       background: var(--surface-1); color: var(--text-primary); font-size: 14px; }
+
+/* biblioteca de vídeos */
+.btn.sec { background: var(--surface-1); color: var(--text-primary); }
+.v-subida { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin: 10px 0 16px; }
+.v-subida select { max-width: 560px; }
+.v-filtros { margin: 14px 0 4px; }
+#v-visor { border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+#v-visor h3 { margin: 0 0 6px; font-size: 15px; }
+.v-mazos { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-bottom: 8px; }
+#v-video { width: 100%; max-height: 70vh; background: #000; border-radius: 8px; }
+.v-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+#v-marcas { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; gap: 6px; }
+#v-marcas li { display: flex; gap: 8px; align-items: center; }
+#v-marcas input { flex: 1; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
+                  background: var(--surface-1); color: var(--text-primary); font-size: 14px; }
+#v-marcas .t { min-width: 56px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px;
+               background: var(--surface-0); color: var(--series-1); cursor: pointer; font-variant-numeric: tabular-nums; font-weight: 600; }
+#v-marcas .x { border: none; background: none; color: var(--text-secondary); cursor: pointer; font-size: 15px; }
+label.ancho { display: flex; } label.ancho textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface-1); color: var(--text-primary); font: inherit; resize: vertical; }
+td.acciones { white-space: nowrap; text-align: right; } td.acciones .btn { padding: 5px 12px; font-size: 13px; }
+.btn:disabled { opacity: .5; cursor: default; }

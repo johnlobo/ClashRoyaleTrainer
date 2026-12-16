@@ -88,7 +88,43 @@
     return out;
   }
 
-  const api = { pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas, serieLeyendas };
+  // Segundos -> "m:ss" o "h:mm:ss".
+  function fmtTiempo(seg) {
+    const s = Math.max(0, Math.floor(seg || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    const p = (n) => String(n).padStart(2, "0");
+    return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
+  }
+
+  // Sugiere la batalla de un vídeo a partir de la hora de modificación del fichero (normalmente el
+  // final de la grabación) y su duración. No se sabe si battleTime marca el inicio o el final de la
+  // partida, así que vale la que quede más cerca del inicio o del final del vídeo, dentro de la
+  // tolerancia. Es solo una sugerencia: la persona confirma.
+  function sugerirBatalla(rows, finMs, durMs, tolMs) {
+    const tol = tolMs == null ? 15 * 60000 : tolMs;
+    const ini = finMs - (durMs || 0);
+    let mejor = null, dm = Infinity;
+    for (const b of rows) {
+      const t = ms(b);
+      const d = Math.min(Math.abs(t - ini), Math.abs(t - finMs));
+      if (d < dm) { dm = d; mejor = b; }
+    }
+    return dm <= tol ? mejor : null;
+  }
+
+  // Vídeos (registros de PocketBase) con su batalla, filtrados por resultado y arquetipo rival.
+  // Con un filtro activo, un vídeo cuya batalla no se conoce no cumple el filtro.
+  function filtrarVideos(videos, porClave, f) {
+    return videos.filter((v) => {
+      const b = porClave.get(v.battle_key);
+      if (f.resultado && (!b || b.resultado !== f.resultado)) return false;
+      if (f.arquetipo && (!b || b.arquetipo_rival !== f.arquetipo)) return false;
+      return true;
+    });
+  }
+
+  const api = { pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas, serieLeyendas,
+                fmtTiempo, sugerirBatalla, filtrarVideos };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Stats = api;
 })(typeof window !== "undefined" ? window : globalThis);

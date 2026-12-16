@@ -1,10 +1,16 @@
-# Fase 2 — análisis de vídeo (no implementado)
+# Fase 2 — vídeo de partidas
 
-Pendiente. Idea: un *worker* en su propio contenedor (ffmpeg + visión) que
-procese vídeos de partidas grabadas en un emulador y enlace los resultados con
-las batallas ya guardadas (por `battle_key`).
+## Hecho: biblioteca de vídeos (v1)
+Subida, conversión a MP4/H.264, reproductor con marcadores y notas, enlace con la batalla y filtros
+por resultado y arquetipo rival. Código en `web/videos.py` y `web/static/videos.js`.
 
-- Los ficheros y resultados se guardarán en la app con campos `file` del esquema.
-- El almacenamiento externo (S3) y el tamaño máximo de subida se configuran a
-  mano en el administrador de la app, no desde la API de gestión.
-- Nada de esto debe ir en LoboBase: es específico del proyecto.
+## Pendiente: análisis automático de las jugadas
+Idea: leer de la pantalla del emulador (la interfaz tiene siempre la misma disposición) qué carta se
+juega y cuánto elixir hay, usando los iconos del catálogo (`/cartas.json`) para reconocer las cartas.
+Salida prevista: línea de tiempo de elixir, tiempo con el elixir al máximo, primera jugada.
+Depende del emulador y la resolución, y es experimental.
+
+Con datos reales, el 74 % de las derrotas (20 de 27) fueron por una sola corona de diferencia: se
+deciden por detalles de tiempo y elixir que el registro de batallas no contiene.
+
+Fuera de alcance por ahora: reconocer las tropas del rival en la arena (investigación).

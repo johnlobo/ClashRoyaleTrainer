@@ -115,5 +115,28 @@
     "listRule": "@request.auth.collectionName = \"users\"",
     "viewRule": "@request.auth.collectionName = \"users\"",
     "viewQuery": "SELECT (ROW_NUMBER() OVER ()) AS id, jugador, json_extract(c.value, '$.id') AS carta_id, json_extract(c.value, '$.nombre') AS carta, COUNT(*) AS partidas, SUM(resultado = 'victoria') AS victorias, SUM(resultado = 'derrota') AS derrotas FROM batallas b, json_each(b.mazo_rival) c WHERE b.n_cartas = 8 GROUP BY jugador, carta_id"
+  },
+
+  {
+    "id": "pbc_videos",
+    "name": "videos",
+    "type": "base",
+    "listRule": "@request.auth.collectionName = \"users\"",
+    "viewRule": "@request.auth.collectionName = \"users\"",
+    "createRule": "@request.auth.collectionName = \"users\"",
+    "updateRule": "@request.auth.collectionName = \"users\"",
+    "deleteRule": "@request.auth.collectionName = \"users\"",
+    "fields": [
+      { "id": "f_vid_clave",   "name": "battle_key", "type": "text", "required": true },
+      { "id": "f_vid_archivo", "name": "archivo",    "type": "text", "required": true },
+      { "id": "f_vid_nombre",  "name": "nombre",     "type": "text" },
+      { "id": "f_vid_marc",    "name": "marcadores", "type": "json", "maxSize": 200000 },
+      { "id": "f_vid_notas",   "name": "notas",      "type": "text", "max": 20000 },
+      { "id": "f_vid_creado",  "name": "creado",     "type": "autodate", "onCreate": true, "onUpdate": false }
+    ],
+    "indexes": [
+      "CREATE UNIQUE INDEX idx_videos_archivo ON videos (archivo)",
+      "CREATE INDEX idx_videos_clave ON videos (battle_key)"
+    ]
   }
 ]

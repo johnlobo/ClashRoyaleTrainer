@@ -91,6 +91,51 @@
       <table id="t-enf"><thead><tr><th>Arquetipo rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
       <p id="enf-ocultos" class="muted small"></p>
     </section>
+
+    <section class="panel" id="panel-videos">
+      <h2>Partidas en vídeo</h2>
+      <p id="v-sin-coleccion" class="muted hidden">Falta crear la colección «videos» en PocketBase: aplica el esquema con <code>python lobo.py aplicar pb/colecciones.json</code>.</p>
+      <p id="v-aviso" class="muted small"></p>
+      <div id="v-contenido">
+        <p class="muted small">Sube la grabación de una partida, enlázala con su batalla y revísala con marcadores y notas. Los formatos que el navegador no reproduce (p. ej. MKV) se convierten en el servidor.</p>
+        <div class="v-subida">
+          <label class="inline">Vídeo
+            <input type="file" id="v-fichero" accept="video/*,.mkv,.avi,.mov">
+          </label>
+          <label class="inline">Batalla
+            <select id="v-batalla"><option value="">— elige primero el vídeo —</option></select>
+          </label>
+          <button id="v-subir" class="btn" disabled>Subir</button>
+          <span id="v-progreso" class="muted small"></span>
+        </div>
+
+        <div id="v-visor" class="hidden">
+          <h3 id="v-titulo"></h3>
+          <div id="v-mazos" class="v-mazos"></div>
+          <video id="v-video" controls preload="metadata"></video>
+          <div class="v-barra">
+            <button id="v-marcar" class="btn">+ Marcar aquí</button>
+            <button id="v-guardar" class="btn" disabled>Guardar</button>
+            <button id="v-cerrar" class="btn sec">Cerrar</button>
+            <span id="v-guardado" class="muted small"></span>
+          </div>
+          <ul id="v-marcas"></ul>
+          <label class="inline ancho">Notas de la partida
+            <textarea id="v-notas" rows="3" maxlength="20000" placeholder="Qué cambiarías, qué aprendiste…"></textarea>
+          </label>
+        </div>
+
+        <div class="controls v-filtros">
+          <label>Resultado
+            <select id="v-f-res"><option value="">Todos</option><option value="derrota">Derrotas</option><option value="victoria">Victorias</option><option value="empate">Empates</option></select>
+          </label>
+          <label>Arquetipo rival
+            <select id="v-f-arq"><option value="">Todos los arquetipos</option></select>
+          </label>
+        </div>
+        <table id="t-videos"><thead><tr><th>Fecha</th><th>Cuenta</th><th>Modo</th><th>Resultado</th><th>Rival</th><th>Duración</th><th>Marcas</th><th>Estado</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
   </main>
 
   <section id="bienvenida" class="panel centro">
@@ -100,6 +145,7 @@
   <script src="https://cdn.jsdelivr.net/npm/pocketbase@0.26.1/dist/pocketbase.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="stats.js"></script>
+  <script src="videos.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

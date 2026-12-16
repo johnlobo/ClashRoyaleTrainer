@@ -20,7 +20,9 @@ Recolecta de forma continua las batallas de dos cuentas y muestra estadísticas.
 | `pb/colecciones.json` | Esquema de la app, versionado; se aplica con `lobo.py` |
 | `lobo.py` | Cliente de la API de gestión de LoboBase |
 | `tests/` | Pruebas de parseo y deduplicación sobre datos reales anonimizados |
-| `fase2/` | Análisis de vídeo (futuro, sin implementar) |
+| `web/videos.py` | Biblioteca de vídeos de partidas: subida, conversión con ffmpeg y reproducción |
+| `web/static/videos.js` | Interfaz de la biblioteca (subir, ver, marcadores, notas) |
+| `fase2/` | Notas de la fase 2 (análisis automático de las jugadas: futuro) |
 
 ## Desarrollo
 
@@ -75,3 +77,12 @@ Tres credenciales distintas, cada una en su sitio (ninguna en git):
 | Login de Rauthy | Que la web lea | El navegador, vía el SDK |
 
 El superusuario de PocketBase no se usa nunca en el recolector ni en la web.
+
+## Partidas en vídeo (fase 2, primera entrega)
+
+Panel «Partidas en vídeo»: subes la grabación de una partida, la enlazas con su batalla (se sugiere la
+más cercana a la hora del fichero, y confirmas tú), la reproduces con marcadores y notas, y filtras por
+resultado y arquetipo rival para revisar tus derrotas. Los ficheros viven en un volumen del contenedor
+(`VIDEOS_DIR`); el enlace con la batalla, los marcadores y las notas, en la colección `videos` de
+PocketBase. Despliegue: `docs/despliegue.md`. Tests: `tests/test_videos.py` (los de ffmpeg real se
+saltan si no está instalado; el CI lo instala).

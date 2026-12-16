@@ -24,6 +24,7 @@ async function init() {
   ["#f-cuenta", "#f-min", "#f-rango", "#f-mazo"].forEach((s) =>
     $(s).addEventListener("change", render));
 
+  iniciarVideos();           // videos.js
   await completarLogin();
 
   // Renueva la sesión si quedó guardada en el navegador.
@@ -89,7 +90,7 @@ async function cargarDatos() {
   try {
     // Sin el campo 'crudo' (enorme). Los usuarios con login pueden leer batallas.
     batallas = await pb.collection("batallas").getFullList({
-      fields: "jugador,battle_time,tipo,copas_inicio,cambio_copas,modo,resultado,arquetipo,arquetipo_rival,mazo,mazo_rival,mazo_id,n_cartas",
+      fields: "battle_key,coronas,coronas_rival,jugador,battle_time,tipo,copas_inicio,cambio_copas,modo,resultado,arquetipo,arquetipo_rival,mazo,mazo_rival,mazo_id,n_cartas",
       sort: "battle_time",
       batch: 500,
     });
@@ -97,6 +98,7 @@ async function cargarDatos() {
     poblarCuentas();
     $("#estado").textContent = `${batallas.length} batallas`;
     render();
+    await cargarVideos();      // videos.js
   } catch (e) {
     $("#estado").textContent = "Error al cargar: " + (e?.message || e);
   }

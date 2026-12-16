@@ -17,6 +17,7 @@ import time
 from flask import Flask, jsonify, send_from_directory
 
 from cr import collect, cr_api
+from web import videos
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 PB_URL = os.environ.get("PB_URL", collect.DEFAULT_PB_URL)
@@ -24,6 +25,7 @@ INTERVAL_MIN = int(os.environ.get("CR_INTERVAL_MIN", "45"))
 
 log = logging.getLogger("web")
 app = Flask(__name__, static_folder=None)
+videos.init_app(app)     # biblioteca de vídeos (fase 2)
 
 # Catálogo de cartas (iconos) para el panel: se pide a la API una vez y se cachea.
 CARTAS_TTL = 24 * 3600      # el catálogo casi no cambia
@@ -135,5 +137,6 @@ def start_collector():
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     start_collector()
+    videos.iniciar()
     port = int(os.environ.get("PORT", "8080"))
     app.run(host="0.0.0.0", port=port, threaded=True)

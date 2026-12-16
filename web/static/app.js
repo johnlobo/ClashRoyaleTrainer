@@ -89,7 +89,7 @@ async function cargarDatos() {
   try {
     // Sin el campo 'crudo' (enorme). Los usuarios con login pueden leer batallas.
     batallas = await pb.collection("batallas").getFullList({
-      fields: "jugador,battle_time,tipo,copas_inicio,modo,resultado,arquetipo,arquetipo_rival,mazo,mazo_rival,mazo_id,n_cartas",
+      fields: "jugador,battle_time,tipo,copas_inicio,cambio_copas,modo,resultado,arquetipo,arquetipo_rival,mazo,mazo_rival,mazo_id,n_cartas",
       sort: "battle_time",
       batch: 500,
     });
@@ -135,6 +135,7 @@ function render() {
   tiles(rows);
   chartModo(rows);
   chartCopas(rows);
+  chartLeyendas(rows);
   tablaArquetipos(rows, min);
   tablaCartas(rows, min);
   tablaMazos(rows, min);
@@ -188,36 +189,52 @@ function chartModo(rows) {
   });
 }
 
-function chartCopas(rows) {
-  const serie = Stats.serieCopas(rows);
-  const cuentas = Object.keys(serie).sort();
-  const colores = [css("--series-1"), css("--series-2")];
-  const datasets = cuentas.map((t, i) => ({
-    label: t, data: serie[t], borderColor: colores[i % colores.length],
-    backgroundColor: colores[i % colores.length], borderWidth: 2, pointRadius: 0, tension: 0,
+// El color sigue a la cuenta (no a su posición en la lista filtrada): la 1.ª es azul y la 2.ª naranja.
+function colorCuenta(tag) {
+  const todas = [...new Set(batallas.map((b) => b.jugador))].sort();
+  return [css("--series-1"), css("--series-2")][Math.max(0, todas.indexOf(tag)) % 2];
+}
+
+const fechaCorta = (ms) => new Date(ms).toLocaleString("es-ES",
+  { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function graficoLineas(id, serie) {
+  const datasets = Object.keys(serie).sort().map((t) => ({
+    label: t, data: serie[t], borderColor: colorCuenta(t), backgroundColor: colorCuenta(t),
+    borderWidth: 2, pointRadius: 0, tension: 0,
   }));
-  // Cuentas visibles sin copas de escalera (p. ej. Camino de Leyendas no informa copas por partida).
-  const visibles = [...new Set(rows.map((b) => b.jugador))].sort();
-  const sin = visibles.filter((c) => !serie[c]);
-  $("#copas-nota").textContent = !visibles.length ? ""
-    : !cuentas.length ? "Sin copas de escalera en este periodo."
-    : sin.length ? `${sin.join(", ")}: sin copas de escalera (Camino de Leyendas y duelos no las informan por partida).` : "";
-  const fecha = (ms) => new Date(ms).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  dibujar("#c-copas", {
+  dibujar(id, {
     type: "line",
     data: { datasets },
     options: {
       responsive: true, maintainAspectRatio: false, parsing: false, animation: false,
       scales: {
-        x: { type: "linear", ticks: { color: css("--text-secondary"), maxTicksLimit: 8, callback: (v) => fecha(v) } },
+        x: { type: "linear", ticks: { color: css("--text-secondary"), maxTicksLimit: 8, callback: (v) => fechaCorta(v) } },
         y: { ticks: { color: css("--text-secondary") } },
       },
       plugins: {
-        legend: { display: datasets.length > 1, labels: { color: css("--text-primary") } },
-        tooltip: { callbacks: { title: (it) => fecha(it[0].parsed.x) } },
+        legend: { display: true, labels: { color: css("--text-primary") } },
+        tooltip: { callbacks: { title: (it) => fechaCorta(it[0].parsed.x) } },
       },
     },
   });
+}
+
+function chartCopas(rows) {
+  const serie = Stats.serieCopas(rows);
+  const visibles = [...new Set(rows.map((b) => b.jugador))].sort();
+  const sin = visibles.filter((c) => !serie[c]);
+  $("#copas-nota").textContent = !visibles.length ? ""
+    : !Object.keys(serie).length ? "Sin copas de escalera en este periodo."
+    : sin.length ? `${sin.join(", ")}: sin copas de escalera (si juega Camino de Leyendas, ver el gráfico de abajo).` : "";
+  graficoLineas("#c-copas", serie);
+}
+
+function chartLeyendas(rows) {
+  const serie = Stats.serieLeyendas(rows);
+  const hay = Object.keys(serie).length > 0;
+  $("#panel-pol").classList.toggle("hidden", !hay);
+  if (hay) graficoLineas("#c-pol", serie);
 }
 
 function filaTabla(nombre, p, v, extra = "") {

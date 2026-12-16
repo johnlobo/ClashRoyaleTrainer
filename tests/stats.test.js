@@ -95,3 +95,23 @@ test("serieCopas: solo escalera con copas, agrupada por cuenta y ordenada por ho
 test("serieCopas: sin batallas devuelve objeto vacío", () => {
   assert.deepStrictEqual(serieCopas([]), {});
 });
+
+const { serieLeyendas } = require("../web/static/stats.js");
+
+test("serieLeyendas: acumula cambio_copas (las derrotas sin dato suman 0) y ordena por hora", () => {
+  const pol = (hora, cambio) => ({ jugador: "R", tipo: "pathOfLegend", cambio_copas: cambio, battle_time: hora });
+  const rows = [
+    pol("2026-12-12 07:10:00.000Z", 30),
+    pol("2026-12-12 07:00:00.000Z", null),            // derrota: la API no informa cambio
+    pol("2026-12-12 07:20:00.000Z", 30),
+    { jugador: "J", tipo: "trail", cambio_copas: 30, battle_time: "2026-12-12 07:00:00.000Z" },
+  ];
+  const s = serieLeyendas(rows);
+  assert.deepStrictEqual(Object.keys(s), ["R"]);                  // la escalera no entra
+  assert.deepStrictEqual(s.R.map((p) => p.y), [0, 30, 60]);
+  assert.ok(s.R[0].x < s.R[1].x && s.R[1].x < s.R[2].x);
+});
+
+test("serieLeyendas: sin partidas de Camino de Leyendas devuelve objeto vacío", () => {
+  assert.deepStrictEqual(serieLeyendas([{ jugador: "J", tipo: "trail" }]), {});
+});

@@ -61,19 +61,34 @@
   // El campo trophies del perfil de la API no sirve (marca 14000 fijo); las copas reales de
   // escalera están en startingTrophies de cada batalla. Camino de Leyendas y duelos no las traen
   // (o traen otra escala), así que no entran. Devuelve { cuenta: [{x: ms, y: copas}] } ordenado.
+  const ms = (b) => Date.parse(String(b.battle_time).replace(" ", "T"));
+
   function serieCopas(rows) {
     const out = {};
     for (const b of rows) {
       if (b.tipo !== "trail" || b.copas_inicio == null) continue;
-      (out[b.jugador] = out[b.jugador] || []).push({
-        x: Date.parse(String(b.battle_time).replace(" ", "T")), y: b.copas_inicio,
-      });
+      (out[b.jugador] = out[b.jugador] || []).push({ x: ms(b), y: b.copas_inicio });
     }
     for (const k of Object.keys(out)) out[k].sort((a, b) => a.x - b.x);
     return out;
   }
 
-  const api = { pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas };
+  // Camino de Leyendas: la API no da copas absolutas (startingTrophies vacío, perfil a 0) y solo
+  // informa trophyChange (+30) en las victorias. Lo único honesto es el acumulado de copas ganadas
+  // dentro de las batallas recibidas, que empieza en 0. { cuenta: [{x: ms, y: acumulado}] }.
+  function serieLeyendas(rows) {
+    const por = {};
+    for (const b of rows) if (b.tipo === "pathOfLegend") (por[b.jugador] = por[b.jugador] || []).push(b);
+    const out = {};
+    for (const [cuenta, lista] of Object.entries(por)) {
+      lista.sort((a, b) => ms(a) - ms(b));
+      let acum = 0;
+      out[cuenta] = lista.map((b) => { acum += b.cambio_copas || 0; return { x: ms(b), y: acum }; });
+    }
+    return out;
+  }
+
+  const api = { pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas, serieLeyendas };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Stats = api;
 })(typeof window !== "undefined" ? window : globalThis);

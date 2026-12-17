@@ -82,12 +82,13 @@ function renderVideos() {
     const rango = Stats.fmtTiempo(f.tramo.inicio) + (f.fin != null ? "–" + Stats.fmtTiempo(f.fin) : "");
     const estado = esc(ESTADOS[m.estado] || "…") + (m.estado === "error" ? `: ${esc(m.error || "")}` : "");
     return `<tr class="${f.i > 0 ? "cont" : ""}" title="${esc(f.video.nombre || "")}">
-      <td>${fecha}</td><td>${esc(b?.jugador || "—")}</td><td>${esc(b?.modo || "—")}</td><td>${res}</td>
-      <td>${esc(b?.arquetipo_rival || "—")}</td>
-      <td class="num">${rango}</td>
-      <td class="num">${f.marcas || ""}</td>
-      <td>${estado}</td>
-      <td class="acciones">
+      <td data-label="Fecha">${fecha}</td><td data-label="Cuenta">${esc(b?.jugador || "—")}</td>
+      <td data-label="Modo">${esc(b?.modo || "—")}</td><td data-label="Resultado">${res}</td>
+      <td data-label="Rival">${esc(b?.arquetipo_rival || "—")}</td>
+      <td class="num" data-label="En el vídeo">${rango}</td>
+      <td class="num" data-label="Marcas">${f.marcas || ""}</td>
+      <td data-label="Estado">${estado}</td>
+      <td class="acciones ancho">
         ${m.estado === "listo" ? `<button class="btn" data-accion="ver" data-id="${esc(f.video.id)}" data-i="${f.i}">Ver</button>` : ""}
         <button class="btn sec" data-accion="borrar" data-id="${esc(f.video.id)}">Borrar vídeo</button>
       </td></tr>`;

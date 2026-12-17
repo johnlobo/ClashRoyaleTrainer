@@ -345,9 +345,10 @@ function tablaMazos(rows, min) {
     ? g.map((x) => {
         const w = pct(x.victorias, x.partidas);
         const m = [...(modo.get(x.clave) || [])].map(esc).join(", ");
-        return `<tr><td>${mazoIconos(mazos.get(x.clave))}</td>
-          <td>${m}</td><td class="num">${x.partidas}</td><td class="num">${x.victorias}</td>
-          <td class="num wr ${clasePct(w)}">${w}%</td></tr>`;
+        return `<tr><td class="ancho">${mazoIconos(mazos.get(x.clave))}</td>
+          <td class="ancho" data-label="Modo">${m}</td><td class="num" data-label="Partidas">${x.partidas}</td>
+          <td class="num" data-label="Victorias">${x.victorias}</td>
+          <td class="num wr ${clasePct(w)}" data-label="% vict.">${w}%</td></tr>`;
       }).join("")
     : `<tr><td colspan="5" class="muted">Sin mazos con ${min}+ partidas.</td></tr>`;
 }
@@ -379,9 +380,9 @@ function tablaEnfrentamientos(rows, min) {
   $("#t-enf tbody").innerHTML = g.length
     ? g.map((x) => {
         const w = pct(x.victorias, x.partidas);
-        return `<tr><td>${mazoId ? "" : mazoIconos(mazos.get(x.mazo_id))}${esc(x.arquetipo)}</td>
-          <td class="num">${x.partidas}</td><td class="num">${x.victorias}</td>
-          <td class="num wr ${clasePct(w)}">${w}%</td></tr>`;
+        return `<tr><td class="ancho">${mazoId ? "" : mazoIconos(mazos.get(x.mazo_id))}${esc(x.arquetipo)}</td>
+          <td class="num" data-label="Partidas">${x.partidas}</td><td class="num" data-label="Victorias">${x.victorias}</td>
+          <td class="num wr ${clasePct(w)}" data-label="% vict.">${w}%</td></tr>`;
       }).join("")
     : `<tr><td colspan="4" class="muted">Sin enfrentamientos con ${min}+ partidas.</td></tr>`;
   $("#enf-ocultos").textContent = ocultas > 0

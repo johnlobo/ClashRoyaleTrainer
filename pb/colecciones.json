@@ -130,6 +130,7 @@
       { "id": "f_vid_clave",   "name": "battle_key", "type": "text", "required": true },
       { "id": "f_vid_archivo", "name": "archivo",    "type": "text", "required": true },
       { "id": "f_vid_nombre",  "name": "nombre",     "type": "text" },
+      { "id": "f_vid_tramos",  "name": "tramos",     "type": "json", "maxSize": 20000 },
       { "id": "f_vid_marc",    "name": "marcadores", "type": "json", "maxSize": 200000 },
       { "id": "f_vid_notas",   "name": "notas",      "type": "text", "max": 20000 },
       { "id": "f_vid_creado",  "name": "creado",     "type": "autodate", "onCreate": true, "onUpdate": false }

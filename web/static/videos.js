@@ -3,16 +3,22 @@
 // Biblioteca de vídeos de partidas (fase 2). Usa funciones y variables de app.js (pb, batallas, $, esc,
 // mazoIconos), que se llaman siempre después de iniciar sesión. Los ficheros están en el servidor
 // (api/videos, videos/<id>.mp4); los datos de cada vídeo, en la colección 'videos' de PocketBase.
+//
+// Un vídeo puede contener varias partidas: cada una es un «tramo» {battle_key, inicio en segundos}.
+// battle_key del registro es siempre la batalla del primer tramo (los vídeos antiguos solo tienen ese).
 
 let videos = [];            // registros de PocketBase
 let metas = {};             // archivo -> {estado, duracion, tamano, error}, del servidor de ficheros
 let videoActual = null;     // registro abierto en el visor
+let tramos = [];            // partidas del vídeo abierto, ordenadas por inicio
 let marcadores = [];        // [{t: segundos, nota}] del vídeo abierto
+let tramoVisible = 0;       // índice del tramo que se está reproduciendo
 let sinGuardar = false;
 let temporizador = null;
 let faltaColeccion = false; // la colección 'videos' aún no está aplicada en PocketBase
 
 const porClave = () => new Map(batallas.map((b) => [b.battle_key, b]));
+const duracionDe = (v) => metas[v.archivo]?.duracion ?? null;
 
 async function cargarVideos() {
   try {
@@ -41,13 +47,13 @@ async function refrescarMetas() {
   }
 }
 
-// --- lista ------------------------------------------------------------------
+// --- lista: una fila por partida -----------------------------------------------
 
 const ESTADOS = { procesando: "Convirtiendo…", listo: "Listo", error: "Error", falta: "Fichero no disponible" };
+const FECHA = { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" };
 
 function etiquetaBatalla(b) {
-  const f = new Date(b.battle_time.replace(" ", "T")).toLocaleString("es-ES",
-    { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const f = new Date(b.battle_time.replace(" ", "T")).toLocaleString("es-ES", FECHA);
   const res = b.resultado === "victoria" ? "Victoria" : b.resultado === "derrota" ? "Derrota" : "Empate";
   const rival = b.arquetipo_rival ? ` vs ${b.arquetipo_rival}` : "";
   return `${f} · ${b.jugador} · ${b.modo} · ${res} ${b.coronas}-${b.coronas_rival}${rival}`;
@@ -63,30 +69,29 @@ function renderVideos() {
   const mapa = porClave();
   // el filtro de arquetipo lista los de las batallas que tienen vídeo
   const sel = $("#v-f-arq"), previo = sel.value;
-  const arqs = [...new Set(videos.map((v) => mapa.get(v.battle_key)?.arquetipo_rival).filter(Boolean))].sort();
+  const arqs = [...new Set(videos.flatMap((v) => Stats.tramosDe(v).map((t) => mapa.get(t.battle_key)?.arquetipo_rival)).filter(Boolean))].sort();
   sel.innerHTML = `<option value="">Todos los arquetipos</option>` +
     arqs.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
   sel.value = arqs.includes(previo) ? previo : "";
 
-  const lista = Stats.filtrarVideos(videos, mapa, { resultado: $("#v-f-res").value, arquetipo: sel.value });
-  $("#t-videos tbody").innerHTML = lista.length ? lista.map((v) => {
-    const b = mapa.get(v.battle_key), m = metas[v.archivo] || {};
-    const fecha = b ? new Date(b.battle_time.replace(" ", "T")).toLocaleString("es-ES",
-      { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+  const filas = Stats.filasVideos(videos, mapa, { resultado: $("#v-f-res").value, arquetipo: sel.value }, duracionDe);
+  $("#t-videos tbody").innerHTML = filas.length ? filas.map((f) => {
+    const b = f.batalla, m = metas[f.video.archivo] || {};
+    const fecha = b ? new Date(b.battle_time.replace(" ", "T")).toLocaleString("es-ES", FECHA) : "—";
     const res = b ? `<span class="wr ${b.resultado === "victoria" ? "hi" : b.resultado === "derrota" ? "lo" : ""}">${esc(b.resultado)} ${b.coronas}-${b.coronas_rival}</span>` : "—";
-    const marcas = (v.marcadores || []).length;
+    const rango = Stats.fmtTiempo(f.tramo.inicio) + (f.fin != null ? "–" + Stats.fmtTiempo(f.fin) : "");
     const estado = esc(ESTADOS[m.estado] || "…") + (m.estado === "error" ? `: ${esc(m.error || "")}` : "");
-    return `<tr>
+    return `<tr class="${f.i > 0 ? "cont" : ""}" title="${esc(f.video.nombre || "")}">
       <td>${fecha}</td><td>${esc(b?.jugador || "—")}</td><td>${esc(b?.modo || "—")}</td><td>${res}</td>
       <td>${esc(b?.arquetipo_rival || "—")}</td>
-      <td class="num">${m.duracion ? Stats.fmtTiempo(m.duracion) : "—"}</td>
-      <td class="num">${marcas || ""}</td>
+      <td class="num">${rango}</td>
+      <td class="num">${f.marcas || ""}</td>
       <td>${estado}</td>
       <td class="acciones">
-        ${m.estado === "listo" ? `<button class="btn" data-accion="ver" data-id="${esc(v.id)}">Ver</button>` : ""}
-        <button class="btn sec" data-accion="borrar" data-id="${esc(v.id)}">Borrar</button>
+        ${m.estado === "listo" ? `<button class="btn" data-accion="ver" data-id="${esc(f.video.id)}" data-i="${f.i}">Ver</button>` : ""}
+        <button class="btn sec" data-accion="borrar" data-id="${esc(f.video.id)}">Borrar vídeo</button>
       </td></tr>`;
-  }).join("") : `<tr><td colspan="9" class="muted">${videos.length ? "Ningún vídeo cumple el filtro." : "Aún no hay vídeos. Sube el primero arriba."}</td></tr>`;
+  }).join("") : `<tr><td colspan="9" class="muted">${videos.length ? "Ninguna partida cumple el filtro." : "Aún no hay vídeos. Sube el primero arriba."}</td></tr>`;
 }
 
 async function accionLista(ev) {
@@ -94,8 +99,9 @@ async function accionLista(ev) {
   if (!btn) return;
   const v = videos.find((x) => x.id === btn.dataset.id);
   if (!v) return;
-  if (btn.dataset.accion === "ver") return abrirVisor(v);
-  if (!confirm("¿Borrar este vídeo y sus marcadores? No se puede deshacer.")) return;
+  if (btn.dataset.accion === "ver") return abrirVisor(v, Number(btn.dataset.i) || 0);
+  const n = Stats.tramosDe(v).length;
+  if (!confirm(`¿Borrar el vídeo «${v.nombre || "sin nombre"}» entero, con ${n === 1 ? "su partida" : "sus " + n + " partidas"}, marcadores y notas? No se puede deshacer.`)) return;
   try {
     await pb.collection("videos").delete(v.id);
     await fetch("api/videos/" + encodeURIComponent(v.archivo), { method: "DELETE" });
@@ -123,7 +129,7 @@ async function alElegirFichero() {
   const f = $("#v-fichero").files[0];
   const sel = $("#v-batalla");
   const recientes = [...batallas].reverse().slice(0, 60);
-  const usadas = new Set(videos.map((v) => v.battle_key));
+  const usadas = new Set(videos.flatMap((v) => Stats.tramosDe(v).map((t) => t.battle_key)));
   let sugerida = null;
   if (f) sugerida = Stats.sugerirBatalla(recientes, f.lastModified, await duracionLocal(f));
   sel.innerHTML = `<option value="">— elige la batalla —</option>` + recientes.map((b) =>
@@ -135,7 +141,7 @@ async function alElegirFichero() {
 function subir() {
   const f = $("#v-fichero").files[0], clave = $("#v-batalla").value;
   if (!f) return;
-  if (!clave) return alert("Elige a qué batalla corresponde el vídeo.");
+  if (!clave) return alert("Elige a qué batalla corresponde el vídeo (si tiene varias partidas, la primera; las demás se añaden luego en el visor).");
   const datos = new FormData();
   datos.append("video", f);
   const xhr = new XMLHttpRequest();
@@ -154,7 +160,10 @@ function subir() {
       return;
     }
     try {
-      await pb.collection("videos").create({ battle_key: clave, archivo: r.id, nombre: r.nombre, marcadores: [], notas: "" });
+      await pb.collection("videos").create({
+        battle_key: clave, tramos: [{ battle_key: clave, inicio: 0 }],
+        archivo: r.id, nombre: r.nombre, marcadores: [], notas: "",
+      });
       $("#v-progreso").textContent = "Subido. Se está convirtiendo…";
       $("#v-fichero").value = "";
       $("#v-batalla").innerHTML = `<option value="">— elige primero el vídeo —</option>`;
@@ -169,20 +178,29 @@ function subir() {
   xhr.send(datos);
 }
 
-// --- visor, marcadores y notas ------------------------------------------------
+// --- visor: partidas del vídeo, marcadores y notas ---------------------------------
 
-function abrirVisor(v) {
+function abrirVisor(v, i) {
+  const video = $("#v-video");
+  if (videoActual?.id === v.id && !$("#v-visor").classList.contains("hidden")) {
+    // mismo vídeo ya abierto: solo saltar a la partida pedida, sin perder lo que se esté editando
+    video.currentTime = tramos[i]?.inicio || 0;
+    video.play();
+    $("#v-visor").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
   if (sinGuardar && !confirm("Hay cambios sin guardar en el vídeo abierto. ¿Descartarlos?")) return;
   videoActual = v;
+  tramos = Stats.tramosDe(v);
   marcadores = (v.marcadores || []).map((m) => ({ t: m.t, nota: m.nota || "" }));
-  const b = porClave().get(v.battle_key);
-  $("#v-titulo").textContent = b ? etiquetaBatalla(b) : v.nombre || "Vídeo";
-  $("#v-mazos").innerHTML = b ? `<div><span class="muted small">Mi mazo</span>${mazoIconos(b.mazo)}</div>
-    <div><span class="muted small">Mazo rival</span>${mazoIconos(b.mazo_rival)}</div>` : "";
+  tramoVisible = Math.min(i, tramos.length - 1);
   $("#v-notas").value = v.notas || "";
-  const video = $("#v-video");
+  const destino = tramos[tramoVisible].inicio;
   video.src = "videos/" + encodeURIComponent(v.archivo) + ".mp4";
+  video.addEventListener("loadedmetadata", () => { if (destino > 0) video.currentTime = destino; }, { once: true });
   setSinGuardar(false);
+  pintarContexto();
+  renderTramos();
   renderMarcas();
   $("#v-visor").classList.remove("hidden");
   $("#v-visor").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -201,6 +219,88 @@ function setSinGuardar(si) {
   sinGuardar = si;
   $("#v-guardado").textContent = si ? "Cambios sin guardar" : "";
   $("#v-guardar").disabled = !si;
+}
+
+// Título y mazos de la partida que se está viendo.
+function pintarContexto() {
+  const t = tramos[tramoVisible];
+  const b = t ? porClave().get(t.battle_key) : null;
+  $("#v-titulo").textContent = b ? etiquetaBatalla(b)
+    : tramos.length > 1 ? "Elige la batalla de esta partida" : videoActual?.nombre || "Vídeo";
+  $("#v-mazos").innerHTML = b ? `<div><span class="muted small">Mi mazo</span>${mazoIconos(b.mazo)}</div>
+    <div><span class="muted small">Mazo rival</span>${mazoIconos(b.mazo_rival)}</div>` : "";
+}
+
+function opcionesBatalla(seleccion) {
+  const lista = [...batallas].reverse().slice(0, 60);
+  const propia = porClave().get(seleccion);
+  if (propia && !lista.includes(propia)) lista.push(propia);   // una batalla antigua ya enlazada
+  return `<option value="">— elige la batalla —</option>` + lista.map((b) =>
+    `<option value="${esc(b.battle_key)}"${b.battle_key === seleccion ? " selected" : ""}>${esc(etiquetaBatalla(b))}</option>`).join("");
+}
+
+function renderTramos() {
+  $("#v-tramos").innerHTML = tramos.map((t, i) => `<li data-i="${i}" class="${i === tramoVisible ? "activa" : ""}">
+    <button class="t" data-accion="ir-tramo" data-i="${i}" title="Ir al inicio de esta partida">▶</button>
+    <select data-campo="batalla" data-i="${i}" aria-label="Batalla">${opcionesBatalla(t.battle_key)}</select>
+    <label class="muted small">empieza en <input type="text" data-campo="inicio" data-i="${i}" value="${Stats.fmtTiempo(t.inicio)}" size="7"></label>
+    <button class="t" data-accion="aqui" data-i="${i}" title="Poner el inicio de esta partida en la posición actual del vídeo">⏱ aquí</button>
+    <button class="x" data-accion="quitar-tramo" data-i="${i}" ${tramos.length === 1 ? "disabled" : ""} title="Quitar esta partida del vídeo">✕</button></li>`).join("");
+}
+
+function ordenarTramos() {
+  const activo = tramos[tramoVisible];
+  tramos.sort((a, b) => a.inicio - b.inicio);
+  tramoVisible = Math.max(0, tramos.indexOf(activo));
+}
+
+function accionTramos(ev) {
+  const btn = ev.target.closest("button[data-accion]");
+  if (!btn) return;
+  const i = Number(btn.dataset.i), video = $("#v-video");
+  if (btn.dataset.accion === "ir-tramo") { video.currentTime = tramos[i].inicio; video.play(); }
+  else if (btn.dataset.accion === "aqui") {
+    tramos[i].inicio = Math.floor(video.currentTime || 0);
+    ordenarTramos(); setSinGuardar(true); renderTramos(); pintarContexto();
+  } else if (btn.dataset.accion === "quitar-tramo" && tramos.length > 1) {
+    tramos.splice(i, 1);
+    tramoVisible = Stats.tramoActivo(tramos, video.currentTime || 0);
+    setSinGuardar(true); renderTramos(); pintarContexto();
+  }
+}
+
+function cambioTramos(ev) {
+  const el = ev.target, i = Number(el.dataset.i);
+  if (el.dataset.campo === "batalla") {
+    tramos[i].battle_key = el.value;
+  } else if (el.dataset.campo === "inicio") {
+    const seg = Stats.parseTiempo(el.value);
+    if (seg == null) { alert("Tiempo no válido. Escríbelo como m:ss, por ejemplo 4:35."); return renderTramos(); }
+    tramos[i].inicio = seg;
+    ordenarTramos();
+  } else return;
+  setSinGuardar(true);
+  renderTramos();
+  pintarContexto();
+}
+
+function anadirTramo() {
+  tramos.push({ battle_key: "", inicio: Math.floor($("#v-video").currentTime || 0) });
+  tramoVisible = tramos.length - 1;
+  ordenarTramos();
+  setSinGuardar(true);
+  renderTramos();
+  pintarContexto();
+  $(`#v-tramos li.activa select`)?.focus();
+}
+
+// Al reproducir, el título y los mazos siguen a la partida que se está viendo.
+function alAvanzar() {
+  const a = Stats.tramoActivo(tramos, $("#v-video").currentTime || 0);
+  if (a === tramoVisible) return;
+  tramoVisible = a;
+  document.querySelectorAll("#v-tramos li").forEach((li, k) => li.classList.toggle("activa", k === a));
+  pintarContexto();
 }
 
 function renderMarcas() {
@@ -223,7 +323,15 @@ function marcarAqui() {
 
 async function guardarVisor() {
   if (!videoActual) return;
-  const datos = { marcadores: marcadores.map((m) => ({ t: m.t, nota: m.nota.trim() })), notas: $("#v-notas").value };
+  if (tramos.some((t) => !t.battle_key)) return alert("Elige la batalla de cada partida del vídeo.");
+  if (new Set(tramos.map((t) => t.battle_key)).size !== tramos.length)
+    return alert("Una misma batalla no puede aparecer dos veces en el mismo vídeo.");
+  const datos = {
+    marcadores: marcadores.map((m) => ({ t: m.t, nota: m.nota.trim() })),
+    notas: $("#v-notas").value,
+    tramos: tramos.map((t) => ({ battle_key: t.battle_key, inicio: t.inicio })),
+    battle_key: tramos[0].battle_key,
+  };
   try {
     const nuevo = await pb.collection("videos").update(videoActual.id, datos);
     videos = videos.map((v) => (v.id === nuevo.id ? nuevo : v));
@@ -242,6 +350,10 @@ function iniciarVideos() {
   $("#v-guardar").addEventListener("click", guardarVisor);
   $("#v-cerrar").addEventListener("click", () => cerrarVisor(false));
   $("#v-notas").addEventListener("input", () => setSinGuardar(true));
+  $("#v-video").addEventListener("timeupdate", alAvanzar);
+  $("#v-add-tramo").addEventListener("click", anadirTramo);
+  $("#v-tramos").addEventListener("click", accionTramos);
+  $("#v-tramos").addEventListener("change", cambioTramos);
   $("#v-marcas").addEventListener("click", (ev) => {
     const btn = ev.target.closest("button[data-accion]");
     if (!btn) return;

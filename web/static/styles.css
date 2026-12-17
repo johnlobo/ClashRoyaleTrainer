@@ -130,3 +130,19 @@ td.acciones { white-space: nowrap; text-align: right; } td.acciones .btn { paddi
                color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .tabs button:hover { color: var(--text-primary); }
 .tabs button.activa { color: var(--series-1); border-bottom-color: var(--series-1); }
+
+/* varias partidas por vídeo */
+.v-sub { margin: 16px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: var(--text-secondary); }
+#v-tramos { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+#v-tramos li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px;
+               border: 1px solid var(--border); border-radius: 10px; }
+#v-tramos li.activa { border-color: var(--series-1); background: var(--surface-0); }
+#v-tramos select { flex: 1; min-width: 220px; max-width: 100%; padding: 6px 8px; border: 1px solid var(--border);
+                   border-radius: 8px; background: var(--surface-1); color: var(--text-primary); font-size: 13px; }
+#v-tramos input { padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1);
+                  color: var(--text-primary); font-size: 14px; font-variant-numeric: tabular-nums; }
+#v-tramos .t { padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-0);
+               color: var(--series-1); cursor: pointer; font-weight: 600; }
+#v-tramos .x { border: none; background: none; color: var(--text-secondary); cursor: pointer; font-size: 15px; }
+#v-tramos .x:disabled { opacity: .3; cursor: default; }
+#t-videos tr.cont td:first-child { border-left: 3px solid var(--border); }

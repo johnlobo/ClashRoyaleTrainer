@@ -142,16 +142,50 @@ test("sugerirBatalla: fuera de tolerancia o sin batallas no sugiere nada", () =>
   assert.strictEqual(sugerirBatalla(rows, Date.parse("2026-12-16T10:40:00Z"), 0, 60 * MIN).battle_key, "a");
 });
 
-test("filtrarVideos: por resultado y por arquetipo rival", () => {
+const { parseTiempo, tramosDe, tramoActivo, marcasEnTramo, filasVideos } = require("../web/static/stats.js");
+
+test("parseTiempo: m:ss, h:mm:ss, segundos y entradas inválidas", () => {
+  assert.deepStrictEqual(["1:05", "0:00", "65", "1:02:03", " 2:30 "].map(parseTiempo), [65, 0, 65, 3723, 150]);
+  assert.deepStrictEqual(["", "abc", "1:2a", "1:2:3:4", "-5", "1.5", null, undefined].map(parseTiempo), Array(8).fill(null));
+});
+
+test("tramosDe: vídeo antiguo = una partida desde el 0; los tramos se ordenan por inicio", () => {
+  assert.deepStrictEqual(tramosDe({ battle_key: "k1" }), [{ battle_key: "k1", inicio: 0 }]);
+  assert.deepStrictEqual(tramosDe({ battle_key: "k1", tramos: [] }), [{ battle_key: "k1", inicio: 0 }]);
+  const v = { battle_key: "a", tramos: [{ battle_key: "b", inicio: 300 }, { battle_key: "a", inicio: "10" }] };
+  assert.deepStrictEqual(tramosDe(v), [{ battle_key: "a", inicio: 10 }, { battle_key: "b", inicio: 300 }]);
+});
+
+test("tramoActivo: el último tramo que ya ha empezado (el primero antes de su inicio)", () => {
+  const t = [{ inicio: 10 }, { inicio: 300 }, { inicio: 600 }];
+  assert.deepStrictEqual([0, 9, 10, 299, 300, 599, 600, 9999].map((x) => tramoActivo(t, x)), [0, 0, 0, 0, 1, 1, 2, 2]);
+});
+
+test("marcasEnTramo: cuenta los marcadores de cada tramo", () => {
+  const t = [{ inicio: 0 }, { inicio: 300 }];
+  const m = [{ t: 5 }, { t: 299 }, { t: 300 }, { t: 450 }, { t: 9000 }];
+  assert.deepStrictEqual([marcasEnTramo(m, t, 0), marcasEnTramo(m, t, 1)], [2, 3]);
+  assert.strictEqual(marcasEnTramo(undefined, t, 0), 0);
+});
+
+test("filasVideos: una fila por partida, con fin y filtros por la batalla de cada tramo", () => {
   const porClave = new Map([
     ["k1", { resultado: "derrota", arquetipo_rival: "Golem" }],
-    ["k2", { resultado: "victoria", arquetipo_rival: "Golem" }],
+    ["k2", { resultado: "victoria", arquetipo_rival: "Globo" }],
     ["k3", { resultado: "derrota", arquetipo_rival: "Globo" }],
   ]);
-  const vids = [{ id: 1, battle_key: "k1" }, { id: 2, battle_key: "k2" }, { id: 3, battle_key: "k3" }, { id: 4, battle_key: "?" }];
-  const ids = (f) => filtrarVideos(vids, porClave, f).map((v) => v.id);
-  assert.deepStrictEqual(ids({}), [1, 2, 3, 4]);                                  // sin filtro: todos
-  assert.deepStrictEqual(ids({ resultado: "derrota" }), [1, 3]);
-  assert.deepStrictEqual(ids({ resultado: "derrota", arquetipo: "Golem" }), [1]);
-  assert.deepStrictEqual(ids({ arquetipo: "Golem" }), [1, 2]);                    // el de batalla desconocida no pasa
+  const vids = [
+    { id: 1, battle_key: "k1", tramos: [{ battle_key: "k1", inicio: 0 }, { battle_key: "k2", inicio: 280 }], marcadores: [{ t: 10 }, { t: 290 }, { t: 300 }] },
+    { id: 2, battle_key: "k3" },
+    { id: 3, battle_key: "?" },
+  ];
+  const dur = (v) => (v.id === 1 ? 586 : 120);
+  const todas = filasVideos(vids, porClave, {}, dur);
+  assert.deepStrictEqual(todas.map((f) => [f.video.id, f.tramo.battle_key, f.fin, f.marcas]),
+    [[1, "k1", 280, 1], [1, "k2", 586, 2], [2, "k3", 120, 0], [3, "?", 120, 0]]);
+  const ids = (f) => filasVideos(vids, porClave, f, dur).map((x) => x.tramo.battle_key);
+  assert.deepStrictEqual(ids({ resultado: "derrota" }), ["k1", "k3"]);          // la derrota del 1.er tramo y la del vídeo 2
+  assert.deepStrictEqual(ids({ resultado: "victoria" }), ["k2"]);               // la victoria está en el 2.º tramo del vídeo 1
+  assert.deepStrictEqual(ids({ arquetipo: "Globo", resultado: "derrota" }), ["k3"]);
+  assert.deepStrictEqual(filasVideos(vids, porClave, {}, undefined).map((f) => f.fin), [280, null, null, null]);
 });

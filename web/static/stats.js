@@ -112,19 +112,53 @@
     return dm <= tol ? mejor : null;
   }
 
-  // Vídeos (registros de PocketBase) con su batalla, filtrados por resultado y arquetipo rival.
-  // Con un filtro activo, un vídeo cuya batalla no se conoce no cumple el filtro.
-  function filtrarVideos(videos, porClave, f) {
-    return videos.filter((v) => {
-      const b = porClave.get(v.battle_key);
-      if (f.resultado && (!b || b.resultado !== f.resultado)) return false;
-      if (f.arquetipo && (!b || b.arquetipo_rival !== f.arquetipo)) return false;
-      return true;
-    });
+  // "1:05" -> 65, "1:02:03" -> 3723, "65" -> 65. null si no es un tiempo válido.
+  function parseTiempo(txt) {
+    const p = String(txt == null ? "" : txt).trim().split(":");
+    if (p.length > 3 || p.some((x) => !/^\d+$/.test(x))) return null;
+    return p.reduce((a, x) => a * 60 + Number(x), 0);
+  }
+
+  // Partidas (tramos) de un vídeo: [{battle_key, inicio en segundos}] ordenadas. Un vídeo antiguo,
+  // sin tramos, tiene una sola partida desde el segundo 0.
+  function tramosDe(v) {
+    const t = Array.isArray(v.tramos) && v.tramos.length ? v.tramos : [{ battle_key: v.battle_key, inicio: 0 }];
+    return t.map((x) => ({ battle_key: x.battle_key, inicio: Number(x.inicio) || 0 })).sort((a, b) => a.inicio - b.inicio);
+  }
+
+  // Índice del tramo que se está viendo en el segundo t (tramos ya ordenados).
+  function tramoActivo(tramos, t) {
+    let activo = 0;
+    tramos.forEach((x, i) => { if (x.inicio <= t) activo = i; });
+    return activo;
+  }
+
+  // Cuántos marcadores caen dentro del tramo i.
+  function marcasEnTramo(marcadores, tramos, i) {
+    const ini = tramos[i].inicio, fin = i + 1 < tramos.length ? tramos[i + 1].inicio : Infinity;
+    return (marcadores || []).filter((m) => m.t >= ini && m.t < fin).length;
+  }
+
+  // Una fila por partida de cada vídeo, filtrada por resultado y arquetipo rival de SU batalla.
+  // Con un filtro activo, un tramo cuya batalla no se conoce no lo cumple. `fin` es el inicio del
+  // siguiente tramo o, en el último, la duración del vídeo (duracionDe(video), si se conoce).
+  function filasVideos(videos, porClave, f, duracionDe) {
+    const filas = [];
+    for (const v of videos) {
+      const ts = tramosDe(v);
+      ts.forEach((t, i) => {
+        const b = porClave.get(t.battle_key);
+        if (f.resultado && (!b || b.resultado !== f.resultado)) return;
+        if (f.arquetipo && (!b || b.arquetipo_rival !== f.arquetipo)) return;
+        const fin = i + 1 < ts.length ? ts[i + 1].inicio : (duracionDe ? duracionDe(v) : null);
+        filas.push({ video: v, tramo: t, i, batalla: b, fin: fin == null ? null : fin, marcas: marcasEnTramo(v.marcadores, ts, i) });
+      });
+    }
+    return filas;
   }
 
   const api = { pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas, serieLeyendas,
-                fmtTiempo, sugerirBatalla, filtrarVideos };
+                fmtTiempo, sugerirBatalla, parseTiempo, tramosDe, tramoActivo, marcasEnTramo, filasVideos };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Stats = api;
 })(typeof window !== "undefined" ? window : globalThis);

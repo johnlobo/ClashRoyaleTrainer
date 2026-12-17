@@ -57,6 +57,14 @@ pasada: hora, batallas nuevas/duplicadas y error por cuenta, y `sana` (`true` si
 pasada terminó sin errores). `sana: false` con `ultima_pasada: null` es normal solo durante
 el primer minuto tras arrancar. El estado vive en memoria: se reinicia con el contenedor.
 
+## Lectura de batallas a demanda
+
+El botón «↻ Actualizar batallas» (visible en todas las pestañas) lee ya las batallas de tus cuentas, sin
+esperar a la lectura automática, y recarga el panel con las nuevas. Es `POST /api/recolectar`, que no lee
+por su cuenta: despierta al mismo hilo del recolector, así que nunca hay dos lecturas a la vez, y la
+siguiente automática se cuenta desde esa. Solo acepta peticiones del propio sitio (`Origin`) y deja un
+mínimo de 30 s tras cada lectura (`CR_COOLDOWN_S`). `/status` añade `en_curso`, `pasadas` y `proxima_pasada`.
+
 ## Iconos de cartas
 
 `GET /cartas.json` devuelve el catálogo mínimo (id → nombre e iconos normal/evolución/héroe), pedido

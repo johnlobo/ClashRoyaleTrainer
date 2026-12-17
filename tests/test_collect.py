@@ -213,3 +213,108 @@ def test_cartas_json_con_cache_y_api_caida_sirve_la_copia_antigua(cartas_server,
                         lambda: (_ for _ in ()).throw(cr_api.CRError("caída")))
     r = cliente.get("/cartas.json")
     assert r.status_code == 200 and "26000017" in r.get_json()
+
+
+# --- lectura manual (POST /api/recolectar) ----------------------------------
+
+@pytest.fixture
+def lector(monkeypatch):
+    import time as _t
+    from web import server
+    server.ESTADO.update({"ultima": None, "arranque": "2026-12-17T10:00:00Z", "en_curso": False,
+                          "pendiente": False, "pasadas": 0, "proxima": None, "fin_epoch": 0.0})
+    server.DESPERTAR.clear()
+    server._PARAR.clear()
+    monkeypatch.setattr(server, "COOLDOWN_S", 30)
+    return server, server.app.test_client(), _t
+
+
+def test_recolectar_pide_una_lectura_y_despierta_al_bucle(lector):
+    server, cliente, _ = lector
+    r = cliente.post("/api/recolectar")
+    assert r.status_code == 202 and r.get_json() == {"ya_en_curso": False}
+    assert server.DESPERTAR.is_set() and server.ESTADO["pendiente"]
+    assert cliente.get("/status").get_json()["en_curso"] is True
+
+
+def test_recolectar_no_encola_dos_veces_ni_durante_una_lectura(lector):
+    server, cliente, _ = lector
+    cliente.post("/api/recolectar")
+    assert cliente.post("/api/recolectar").get_json() == {"ya_en_curso": True}     # ya pedida
+    server.ESTADO.update(pendiente=False, en_curso=True)
+    server.DESPERTAR.clear()
+    r = cliente.post("/api/recolectar")
+    assert r.status_code == 202 and r.get_json() == {"ya_en_curso": True}          # leyendo ahora
+    assert not server.DESPERTAR.is_set()
+
+
+def test_recolectar_respeta_el_enfriamiento(lector):
+    server, cliente, t = lector
+    server.ESTADO["fin_epoch"] = t.time()                                          # acaba de leer
+    r = cliente.post("/api/recolectar")
+    assert r.status_code == 429 and 1 <= r.get_json()["reintentar_en"] <= 30
+    assert int(r.headers["Retry-After"]) == r.get_json()["reintentar_en"]
+    assert not server.DESPERTAR.is_set()
+    server.ESTADO["fin_epoch"] = t.time() - 60                                     # ya pasó
+    assert cliente.post("/api/recolectar").status_code == 202
+
+
+def test_recolectar_sin_recolector_activo_da_409(lector):
+    server, cliente, _ = lector
+    server.ESTADO["arranque"] = None
+    assert cliente.post("/api/recolectar").status_code == 409
+
+
+def test_recolectar_rechaza_otros_origenes(lector):
+    server, cliente, _ = lector
+    assert cliente.post("/api/recolectar", headers={"Origin": "https://evil.example"}).status_code == 403
+    assert cliente.post("/api/recolectar", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert not server.DESPERTAR.is_set()
+    assert cliente.post("/api/recolectar", headers={"Origin": "http://localhost"}).status_code == 202
+
+
+def test_pasada_registra_el_resultado(lector, monkeypatch):
+    server, _, t = lector
+    resumen = {"inicio": "a", "fin": "b", "ok": True, "error": None, "cuentas": {"#X": {"nuevas": 2, "duplicadas": 28, "error": None}}}
+    monkeypatch.setattr(server.collect, "run", lambda: resumen)
+    server._pasada()
+    e = server.ESTADO
+    assert e["ultima"] is resumen and e["pasadas"] == 1 and not e["en_curso"] and not e["pendiente"]
+    assert abs(e["fin_epoch"] - t.time()) < 5 and e["proxima"].endswith("Z")
+
+
+def test_pasada_con_fallo_inesperado_no_revienta(lector, monkeypatch):
+    server, cliente, _ = lector
+
+    def falla():
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(server.collect, "run", falla)
+    server._pasada()
+    d = cliente.get("/status").get_json()
+    assert d["sana"] is False and "RuntimeError" in d["ultima_pasada"]["error"] and d["en_curso"] is False
+    assert "boom" not in str(d)                                                     # no se filtra el detalle
+
+
+def test_el_bucle_lee_al_arrancar_y_se_despierta_con_una_peticion(lector, monkeypatch):
+    import threading
+    server, cliente, t = lector
+    llamadas = []
+    monkeypatch.setattr(server.collect, "run", lambda: llamadas.append(1) or {"ok": True, "cuentas": {}})
+    monkeypatch.setattr(server, "INTERVAL_MIN", 999)          # sin la petición, no habría 2.ª lectura en horas
+    monkeypatch.setattr(server, "COOLDOWN_S", 0)
+    hilo = threading.Thread(target=server.collector_loop, daemon=True)
+    hilo.start()
+
+    def espera(cond):
+        fin = t.time() + 3
+        while t.time() < fin and not cond():
+            t.sleep(0.02)
+        return cond()
+
+    assert espera(lambda: server.ESTADO["pasadas"] == 1)       # lectura inicial
+    assert cliente.post("/api/recolectar").status_code == 202
+    assert espera(lambda: server.ESTADO["pasadas"] == 2)       # despertada por la petición
+    assert len(llamadas) == 2 and not server.ESTADO["pendiente"]
+    server._PARAR.set(); server.DESPERTAR.set(); hilo.join(2)
+    assert not hilo.is_alive()

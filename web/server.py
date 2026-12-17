@@ -2,7 +2,8 @@
 
 Un solo proceso, un solo contenedor:
   - Flask sirve los ficheros estáticos de web/static y expone /config.json y /healthz.
-  - Un hilo ejecuta cr.collect cada CR_INTERVAL_MIN minutos.
+  - Un hilo ejecuta cr.collect cada CR_INTERVAL_MIN minutos, o antes si se pide desde la web
+    (POST /api/recolectar despierta a ese mismo hilo: nunca hay dos lecturas a la vez).
 
 El panel lee los datos desde el navegador con el login de LoboBase (Rauthy), por eso
 el servidor no necesita leer la base de datos ni conocer las credenciales del usuario.
@@ -10,11 +11,12 @@ PB_URL se expone al navegador en /config.json (no es secreto).
 """
 
 import logging
+import math
 import os
 import threading
 import time
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, abort, jsonify, send_from_directory
 
 from cr import collect, cr_api
 from web import videos
@@ -22,6 +24,7 @@ from web import videos
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 PB_URL = os.environ.get("PB_URL", collect.DEFAULT_PB_URL)
 INTERVAL_MIN = int(os.environ.get("CR_INTERVAL_MIN", "45"))
+COOLDOWN_S = int(os.environ.get("CR_COOLDOWN_S", "30"))   # mínimo entre el final de una lectura y una petición manual
 
 log = logging.getLogger("web")
 app = Flask(__name__, static_folder=None)
@@ -34,8 +37,12 @@ CARTAS = {"datos": None, "hasta": 0.0}
 _cartas_lock = threading.Lock()
 ICONOS = "https://api-assets.clashroyale.com/"
 
-# Resumen de la última pasada del recolector (en memoria; se pierde al reiniciar).
-ESTADO = {"ultima": None, "arranque": None}
+# Estado del recolector (en memoria; se pierde al reiniciar).
+ESTADO = {"ultima": None, "arranque": None, "en_curso": False, "pendiente": False,
+          "pasadas": 0, "proxima": None, "fin_epoch": 0.0}
+_estado_lock = threading.Lock()
+DESPERTAR = threading.Event()    # una petición manual despierta al bucle antes de que toque
+_PARAR = threading.Event()       # solo para los tests
 
 
 @app.route("/")
@@ -100,7 +107,33 @@ def status():
         "arranque": ESTADO["arranque"],
         "ultima_pasada": ultima,
         "sana": bool(ultima and ultima["ok"]),
+        "en_curso": ESTADO["en_curso"] or ESTADO["pendiente"],
+        "pasadas": ESTADO["pasadas"],                 # sube en 1 al terminar cada lectura
+        "proxima_pasada": ESTADO["proxima"],
     })
+
+
+@app.route("/api/recolectar", methods=["POST"])
+def recolectar():
+    """Pide una lectura de batallas ya, sin esperar al ciclo. Devuelve 202 enseguida: el trabajo
+    lo hace el hilo del recolector y el estado se consulta en /status."""
+    if not videos.origen_ok():
+        abort(403)
+    if ESTADO["arranque"] is None:
+        return jsonify(error="El recolector no está activo en este servidor"), 409
+    with _estado_lock:
+        if ESTADO["en_curso"] or ESTADO["pendiente"]:
+            return jsonify(ya_en_curso=True), 202
+        espera = COOLDOWN_S - (time.time() - ESTADO["fin_epoch"])
+        if espera > 0:
+            n = math.ceil(espera)
+            resp = jsonify(error="Se acaba de leer; espera %d s para volver a pedirlo." % n, reintentar_en=n)
+            resp.status_code = 429
+            resp.headers["Retry-After"] = str(n)
+            return resp
+        ESTADO["pendiente"] = True
+        DESPERTAR.set()
+    return jsonify(ya_en_curso=False), 202
 
 
 @app.route("/<path:path>")
@@ -108,20 +141,36 @@ def static_files(path):
     return send_from_directory(STATIC, path)
 
 
+def _pasada():
+    """Una lectura completa, registrando su resultado en ESTADO."""
+    with _estado_lock:
+        ESTADO["en_curso"], ESTADO["pendiente"] = True, False
+        DESPERTAR.clear()
+    try:
+        resumen = collect.run()
+    except Exception as e:  # nunca debe tumbar el hilo
+        log.exception("Fallo inesperado en la pasada del recolector: %s", e)
+        resumen = {"inicio": collect._ahora(), "fin": collect._ahora(), "ok": False,
+                   "error": "Fallo inesperado: %s" % type(e).__name__, "cuentas": {}}
+    ahora = time.time()
+    with _estado_lock:
+        ESTADO.update(ultima=resumen, en_curso=False, pasadas=ESTADO["pasadas"] + 1, fin_epoch=ahora,
+                      proxima=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ahora + INTERVAL_MIN * 60)))
+
+
 def collector_loop():
-    """Ejecuta una pasada al arrancar y luego cada INTERVAL_MIN minutos.
+    """Lee al arrancar y después cada INTERVAL_MIN minutos, o antes si se pide desde la web.
 
     Un fallo en una pasada no detiene el bucle: se registra y se reintenta.
     """
-    while True:
-        try:
-            ESTADO["ultima"] = collect.run()
-        except Exception as e:  # nunca debe tumbar el hilo
-            log.exception("Fallo inesperado en la pasada del recolector: %s", e)
-            ESTADO["ultima"] = {"inicio": collect._ahora(), "fin": collect._ahora(),
-                                "ok": False, "error": "Fallo inesperado: %s" % type(e).__name__,
-                                "cuentas": {}}
-        time.sleep(INTERVAL_MIN * 60)
+    primera = True
+    while not _PARAR.is_set():
+        if not primera:
+            DESPERTAR.wait(INTERVAL_MIN * 60)
+            if _PARAR.is_set():
+                break
+        primera = False
+        _pasada()
 
 
 def start_collector():

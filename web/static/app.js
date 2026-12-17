@@ -28,6 +28,7 @@ async function init() {
 
   iniciarVideos();           // videos.js
   iniciarTabs();
+  $("#btn-actualizar").addEventListener("click", actualizarAhora);
   await completarLogin();
 
   // Renueva la sesión si quedó guardada en el navegador.
@@ -83,7 +84,63 @@ async function actualizarSesion() {
   $("#app").classList.toggle("hidden", !dentro);
   $("#bienvenida").classList.toggle("hidden", dentro);
   $("#usuario").textContent = dentro ? (pb.authStore.record?.email || "") : "";
-  if (dentro) await cargarDatos();
+  if (dentro) { await cargarDatos(); pintarLectura(await pedirEstado()); }
+}
+
+// --- lectura de batallas a demanda --------------------------------------------------
+
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function pedirEstado() {
+  try { const r = await fetch("status"); return r.ok ? await r.json() : null; } catch (_) { return null; }
+}
+
+function pintarLectura(s, extra) {
+  const el = $("#lectura");
+  if (!s) { el.textContent = ""; return; }
+  if (s.en_curso) { el.textContent = "Leyendo batallas…"; return; }
+  const fin = s.ultima_pasada?.fin;
+  const errs = Stats.resumenPasada(s.ultima_pasada).errores;
+  el.textContent = (fin ? `Última lectura ${Stats.haceTiempo(Date.now() - Date.parse(fin))}` : "Aún sin lecturas")
+    + (extra ? " · " + extra : "") + (errs.length ? " · con errores: " + errs.join("; ") : "");
+}
+
+// Pide la lectura al servidor (que la hace el mismo hilo del recolector), espera a que termine y
+// recarga los datos para que las batallas nuevas salgan ya en el panel.
+async function actualizarAhora() {
+  const btn = $("#btn-actualizar");
+  btn.disabled = true;
+  const antes = (await pedirEstado())?.pasadas ?? 0;
+  $("#lectura").textContent = "Leyendo batallas…";
+  let r, d = {};
+  try { r = await fetch("api/recolectar", { method: "POST" }); d = await r.json().catch(() => ({})); }
+  catch (_) { $("#lectura").textContent = "No se pudo contactar con el servidor."; btn.disabled = false; return; }
+  if (r.status !== 202) {
+    $("#lectura").textContent = d.error || `No se pudo pedir la lectura (HTTP ${r.status}).`;
+    btn.disabled = false;
+    return;
+  }
+  let s = null;
+  for (let i = 0; i < 60; i++) {                       // hasta unos 2 minutos
+    await dormir(2000);
+    s = await pedirEstado();
+    if (s && !s.en_curso && s.pasadas > antes) break;
+  }
+  if (!s || s.en_curso || s.pasadas <= antes) {
+    $("#lectura").textContent = "La lectura tarda más de lo normal; vuelve a mirar en un momento.";
+    btn.disabled = false;
+    return;
+  }
+  const { nuevas, errores } = Stats.resumenPasada(s.ultima_pasada);
+  await cargarDatos();
+  // si había un vídeo elegido para subir, su lista de batallas debe incluir las nuevas
+  if ($("#v-fichero").files[0]) {
+    const elegida = $("#v-batalla").value;
+    await alElegirFichero();
+    if (elegida && [...$("#v-batalla").options].some((o) => o.value === elegida)) $("#v-batalla").value = elegida;
+  }
+  pintarLectura(s, errores.length ? "" : nuevas ? `${nuevas} batalla${nuevas === 1 ? "" : "s"} nueva${nuevas === 1 ? "" : "s"}` : "sin batallas nuevas");
+  btn.disabled = false;
 }
 
 // --- pestañas ----------------------------------------------------------------

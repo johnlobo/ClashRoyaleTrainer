@@ -157,8 +157,31 @@
     return filas;
   }
 
+  // "hace unos segundos", "hace 12 min", "hace 3 h", "hace 2 d".
+  function haceTiempo(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 45) return "hace unos segundos";
+    const m = Math.round(s / 60);
+    if (m < 60) return `hace ${m} min`;
+    const h = Math.round(m / 60);
+    return h < 48 ? `hace ${h} h` : `hace ${Math.round(h / 24)} d`;
+  }
+
+  // De una lectura del recolector (ultima_pasada de /status): batallas nuevas y errores legibles.
+  function resumenPasada(ultima) {
+    const errores = [];
+    let nuevas = 0;
+    if (!ultima) return { nuevas, errores };
+    if (ultima.error) errores.push(ultima.error);
+    for (const [cuenta, c] of Object.entries(ultima.cuentas || {})) {
+      nuevas += c.nuevas || 0;
+      if (c.error) errores.push(`${cuenta}: ${c.error}`);
+    }
+    return { nuevas, errores };
+  }
+
   const api = { pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas, serieLeyendas,
-                fmtTiempo, sugerirBatalla, parseTiempo, tramosDe, tramoActivo, marcasEnTramo, filasVideos };
+                fmtTiempo, haceTiempo, resumenPasada, sugerirBatalla, parseTiempo, tramosDe, tramoActivo, marcasEnTramo, filasVideos };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Stats = api;
 })(typeof window !== "undefined" ? window : globalThis);

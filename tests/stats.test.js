@@ -189,3 +189,21 @@ test("filasVideos: una fila por partida, con fin y filtros por la batalla de cad
   assert.deepStrictEqual(ids({ arquetipo: "Globo", resultado: "derrota" }), ["k3"]);
   assert.deepStrictEqual(filasVideos(vids, porClave, {}, undefined).map((f) => f.fin), [280, null, null, null]);
 });
+
+const { haceTiempo, resumenPasada } = require("../web/static/stats.js");
+
+test("haceTiempo: segundos, minutos, horas y días", () => {
+  const s = 1000, m = 60 * s, h = 60 * m;
+  assert.deepStrictEqual([0, 30 * s, 2 * m, 59 * m, 90 * m, 5 * h, 47 * h, 72 * h].map(haceTiempo),
+    ["hace unos segundos", "hace unos segundos", "hace 2 min", "hace 59 min", "hace 2 h", "hace 5 h", "hace 47 h", "hace 3 d"]);
+  assert.strictEqual(haceTiempo(-5000), "hace unos segundos");           // reloj adelantado
+});
+
+test("resumenPasada: suma las nuevas y reúne los errores de la lectura y de cada cuenta", () => {
+  assert.deepStrictEqual(resumenPasada(null), { nuevas: 0, errores: [] });
+  const ok = { ok: true, error: null, cuentas: { "#A": { nuevas: 2, error: null }, "#B": { nuevas: 1, error: null } } };
+  assert.deepStrictEqual(resumenPasada(ok), { nuevas: 3, errores: [] });
+  const mal = { ok: false, error: null, cuentas: { "#A": { nuevas: 0, error: "HTTP 503 al pedir /players" }, "#B": { nuevas: 4, error: null } } };
+  assert.deepStrictEqual(resumenPasada(mal), { nuevas: 4, errores: ["#A: HTTP 503 al pedir /players"] });
+  assert.deepStrictEqual(resumenPasada({ ok: false, error: "Faltan COLECTOR_EMAIL", cuentas: {} }).errores, ["Faltan COLECTOR_EMAIL"]);
+});

@@ -179,7 +179,7 @@ def iniciar():
 
 # --- rutas ------------------------------------------------------------------
 
-def _origen_ok():
+def origen_ok():
     """Una web ajena no debe poder usar tu sesión para subir o borrar."""
     origen = request.headers.get("Origin")
     if origen:
@@ -196,7 +196,7 @@ def _meta_o_404(vid):
 
 @bp.route("/api/videos", methods=["POST"])
 def subir():
-    if not _origen_ok():
+    if not origen_ok():
         abort(403)
     f = request.files.get("video")
     if not f or not f.filename:
@@ -228,7 +228,7 @@ def estado(vid):
 
 @bp.route("/api/videos/<vid>", methods=["DELETE"])
 def borrar(vid):
-    if not _origen_ok():
+    if not origen_ok():
         abort(403)
     _meta_o_404(vid)
     _borrar_ficheros(vid)

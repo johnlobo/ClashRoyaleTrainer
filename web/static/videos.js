@@ -11,13 +11,14 @@ let videos = [];            // registros de PocketBase
 let metas = {};             // archivo -> {estado, duracion, tamano, error}, del servidor de ficheros
 let videoActual = null;     // registro abierto en el visor
 let tramos = [];            // partidas del vídeo abierto, ordenadas por inicio
-let marcadores = [];        // [{t: segundos, nota}] del vídeo abierto
+let marcadores = [];        // [{t: segundos, nota, cat}] del vídeo abierto (cat: ver Stats.CATEGORIAS)
 let tramoVisible = 0;       // índice del tramo que se está reproduciendo
 let sinGuardar = false;
 let filtroMazo = "";        // mazo_id al que se ha filtrado desde la tabla de enfrentamientos ("" = ninguno)
 let temporizador = null;
 let faltaColeccion = false; // la colección 'videos' aún no está aplicada en PocketBase
 let analisis = null;        // resultado de /api/videos/<id>/analisis del vídeo abierto
+let analisisVideos = {};    // archivo -> análisis de cada vídeo (para comparar entre partidas)
 let graficoElixir = null;
 let sondeoAnalisis = null;
 
@@ -72,9 +73,16 @@ async function refrescarMetas() {
       metas[v.archivo] = r.ok ? await r.json() : { estado: "falta" };
     } catch (_) { metas[v.archivo] = { estado: "falta" }; }
   }));
+  await Promise.all(videos.filter((v) => metas[v.archivo]?.estado === "listo").map(async (v) => {
+    try {
+      const r = await fetch(urlAnalisis(v));
+      const d = r.ok ? await r.json() : null;
+      analisisVideos[v.archivo] = d && d.estado !== "sin_analizar" ? d : null;
+    } catch (_) { /* se queda el anterior */ }
+  }));
   clearTimeout(temporizador);
-  if (videos.some((v) => metas[v.archivo]?.estado === "procesando")) {
-    temporizador = setTimeout(async () => { await refrescarMetas(); renderVideos(); }, 3000);
+  if (videos.some((v) => metas[v.archivo]?.estado === "procesando" || analisisVideos[v.archivo]?.estado === "procesando")) {
+    temporizador = setTimeout(async () => { await refrescarMetas(); renderVideos(); }, 4000);
   }
 }
 
@@ -114,6 +122,8 @@ function renderVideos() {
 
   const filas = Stats.filasVideos(videos, mapa,
     { resultado: $("#v-f-res").value, arquetipo: sel.value, mazo_id: filtroMazo }, duracionDe);
+  pintarCategorias(filas);
+  pintarResumenElixir(filas);
   $("#t-videos tbody").innerHTML = filas.length ? filas.map((f) => {
     const b = f.batalla, m = metas[f.video.archivo] || {};
     const fecha = b ? new Date(b.battle_time.replace(" ", "T")).toLocaleString("es-ES", FECHA) : "—";
@@ -232,7 +242,7 @@ function abrirVisor(v, i) {
   if (sinGuardar && !confirm("Hay cambios sin guardar en el vídeo abierto. ¿Descartarlos?")) return;
   videoActual = v;
   tramos = Stats.tramosDe(v);
-  marcadores = (v.marcadores || []).map((m) => ({ t: m.t, nota: m.nota || "" }));
+  marcadores = (v.marcadores || []).map((m) => ({ t: m.t, nota: m.nota || "", cat: m.cat || "" }));
   tramoVisible = Math.min(i, tramos.length - 1);
   $("#v-notas").value = v.notas || "";
   const destino = tramos[tramoVisible].inicio;
@@ -351,6 +361,8 @@ function renderMarcas() {
   marcadores.sort((a, b) => a.t - b.t);
   $("#v-marcas").innerHTML = marcadores.length ? marcadores.map((m, i) =>
     `<li><button class="t" data-i="${i}" data-accion="ir" title="Ir a este momento">${Stats.fmtTiempo(m.t)}</button>
+      <select data-i="${i}" data-campo="cat" aria-label="Tipo"><option value="">— tipo —</option>${Stats.CATEGORIAS.map(([k, n]) =>
+        `<option value="${k}"${m.cat === k ? " selected" : ""}>${n}</option>`).join("")}</select>
       <input type="text" data-i="${i}" value="${esc(m.nota)}" placeholder="Qué pasó aquí…" maxlength="500">
       <button class="x" data-i="${i}" data-accion="quitar" title="Quitar marcador">✕</button></li>`).join("")
     : `<li class="muted small">Sin marcadores. Pausa el vídeo y pulsa «Marcar aquí».</li>`;
@@ -358,7 +370,7 @@ function renderMarcas() {
 
 function marcarAqui() {
   const t = Math.floor($("#v-video").currentTime || 0);
-  marcadores.push({ t, nota: "" });
+  marcadores.push({ t, nota: "", cat: "" });
   setSinGuardar(true);
   renderMarcas();
   const i = marcadores.findIndex((m) => m.t === t && m.nota === "");
@@ -371,7 +383,7 @@ async function guardarVisor() {
   if (new Set(tramos.map((t) => t.battle_key)).size !== tramos.length)
     return alert("Una misma batalla no puede aparecer dos veces en el mismo vídeo.");
   const datos = {
-    marcadores: marcadores.map((m) => ({ t: m.t, nota: m.nota.trim() })),
+    marcadores: marcadores.map((m) => (m.cat ? { t: m.t, nota: m.nota.trim(), cat: m.cat } : { t: m.t, nota: m.nota.trim() })),
     notas: $("#v-notas").value,
     tramos: tramos.map((t) => ({ battle_key: t.battle_key, inicio: t.inicio })),
     battle_key: tramos[0].battle_key,
@@ -405,6 +417,7 @@ function iniciarVideos() {
   $("#v-video").addEventListener("timeupdate", alAvanzar);
   $("#v-add-tramo").addEventListener("click", anadirTramo);
   $("#v-analizar").addEventListener("click", lanzarAnalisis);
+  $("#v-elixir-res").addEventListener("click", (ev) => { if (ev.target.closest("#v-analizar-todos")) analizarPendientes(); });
   $("#v-video").addEventListener("seeked", () => graficoElixir && graficoElixir.draw());
   $("#v-tramos").addEventListener("click", accionTramos);
   $("#v-tramos").addEventListener("change", cambioTramos);
@@ -414,6 +427,9 @@ function iniciarVideos() {
     const i = Number(btn.dataset.i);
     if (btn.dataset.accion === "ir") { $("#v-video").currentTime = marcadores[i].t; $("#v-video").play(); }
     else { marcadores.splice(i, 1); setSinGuardar(true); renderMarcas(); }
+  });
+  $("#v-marcas").addEventListener("change", (ev) => {
+    if (ev.target.matches('select[data-campo="cat"]')) { marcadores[Number(ev.target.dataset.i)].cat = ev.target.value; setSinGuardar(true); }
   });
   $("#v-marcas").addEventListener("input", (ev) => {
     if (ev.target.matches("input[data-i]")) { marcadores[Number(ev.target.dataset.i)].nota = ev.target.value; setSinGuardar(true); }
@@ -436,6 +452,7 @@ async function cargarAnalisis() {
   if (d?.estado === "sin_analizar") d = null;
   if (videoActual !== v) return;                       // se abrió otro vídeo mientras tanto
   analisis = d;
+  if (analisisVideos[v.archivo]?.estado !== d?.estado) { analisisVideos[v.archivo] = d; renderVideos(); }
   pintarAnalisis();
   if (d?.estado === "procesando") sondeoAnalisis = setTimeout(cargarAnalisis, 3000);
 }
@@ -542,4 +559,59 @@ function tablaElixir() {
       <td data-label="Con desventaja ≥ 2">${pc(m.pct_desventaja)}</td>
       <td data-label="Barra llena (tú · rival)">${s(m.lleno_yo_s)} · ${s(m.lleno_rival_s)}</td></tr>`;
   }).join("");
+}
+
+// --- recuento de categorías de los marcadores ----------------------------------------------
+
+function pintarCategorias(filas) {
+  const { total, lista } = Stats.contarCategorias(filas);
+  const nombre = Object.fromEntries(Stats.CATEGORIAS);
+  const res = $("#v-f-res").value, arq = $("#v-f-arq").value;
+  const ambito = [res === "derrota" ? "derrotas" : res === "victoria" ? "victorias" : res === "empate" ? "empates" : "partidas",
+    arq ? "contra " + arq : "", filtroMazo ? "con este mazo" : ""].filter(Boolean).join(" ");
+  $("#v-cats").innerHTML = total ? `<span class="muted small">Marcadores en estas ${filas.length} ${esc(ambito)}:</span> ` +
+    lista.map((c) => `<span class="cat${c.cat === "sin" ? " sin" : ""}">${esc(c.cat === "sin" ? "sin tipo" : nombre[c.cat] || c.cat)} <b>${c.num}</b></span>`).join("")
+    : (filas.length ? `<span class="muted small">Aún no hay marcadores en estas ${esc(ambito)}. Márcalos en el visor y elige su tipo para ver aquí qué fallo se repite.</span>` : "");
+}
+
+// --- tu elixir en varias partidas -----------------------------------------------------------
+
+function pendientesDeAnalizar() {
+  return videos.filter((v) => metas[v.archivo]?.estado === "listo"
+    && (!analisisVideos[v.archivo] || analisisVideos[v.archivo].estado === "error"));
+}
+
+function pintarResumenElixir(filas) {
+  const r = Stats.resumenElixir(filas, (v) => analisisVideos[v.archivo] || null);
+  const n = (x) => (x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(1).replace(".", ","));
+  const pc = (x) => (x == null ? "—" : Math.round(x) + " %");
+  const s = (x) => (x == null ? "—" : Math.round(x) + " s");
+  const fila = (nombre, g) => `<tr><td class="ancho">${nombre}</td><td class="num" data-label="Partidas">${g.n}</td>
+    <td class="num wr ${g.ventaja == null ? "" : g.ventaja >= 0.5 ? "hi" : g.ventaja <= -0.5 ? "lo" : ""}" data-label="Ventaja media">${n(g.ventaja)}</td>
+    <td class="num" data-label="Con desventaja ≥ 2">${pc(g.desventaja)}</td><td class="num" data-label="Con ventaja ≥ 2">${pc(g.ventaja_2)}</td>
+    <td class="num" data-label="Tu barra llena">${s(g.lleno_yo)}</td></tr>`;
+  const pend = pendientesDeAnalizar().length;
+  const notas = [
+    r.sinAnalizar ? `${r.sinAnalizar} partida${r.sinAnalizar === 1 ? "" : "s"} sin analizar` : "",
+    r.directo ? `${r.directo} grabada${r.directo === 1 ? "" : "s"} en directo (sin el elixir del rival)` : "",
+  ].filter(Boolean).join(" · ");
+  const hay = r.todas.n > 0;
+  $("#v-elixir-res").innerHTML = (hay ? `<table class="tarjetas"><thead><tr><th></th><th>Partidas</th><th>Ventaja media</th>
+      <th>Con desventaja ≥ 2</th><th>Con ventaja ≥ 2</th><th>Tu barra llena</th></tr></thead><tbody>
+      ${fila("Victorias", r.victoria)}${fila("Derrotas", r.derrota)}${fila("Todas", r.todas)}</tbody></table>`
+    : `<p class="muted small">Ninguna de estas partidas tiene todavía el elixir analizado de una repetición.</p>`)
+    + `<p class="muted small">${esc(notas)}${pend ? ` <button id="v-analizar-todos" class="btn sec">Analizar ${pend} vídeo${pend === 1 ? "" : "s"} pendiente${pend === 1 ? "" : "s"}</button>` : ""}</p>`;
+}
+
+async function analizarPendientes() {
+  const b = $("#v-analizar-todos");
+  if (b) b.disabled = true;
+  for (const v of pendientesDeAnalizar()) {
+    try {
+      const r = await fetch(urlAnalisis(v), { method: "POST" });
+      if (r.status === 202) analisisVideos[v.archivo] = { estado: "procesando" };
+    } catch (_) {}
+  }
+  await refrescarMetas();
+  renderVideos();
 }

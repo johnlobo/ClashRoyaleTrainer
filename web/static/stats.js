@@ -203,7 +203,93 @@
     };
   }
 
-  const api = { pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas, serieLeyendas,
+  // Intervalo de confianza del 95 % (Wilson) de un porcentaje de victorias v/n, en 0-1.
+  function wilson(v, n) {
+    if (!n) return [0, 1];
+    const z = 1.96, p = v / n, d = 1 + (z * z) / n;
+    const c = (p + (z * z) / (2 * n)) / d, m = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+    return [Math.max(0, c - m), Math.min(1, c + m)];
+  }
+
+  // Qué se puede concluir de v victorias en n partidas:
+  // "poca"  -> menos de 10 partidas: solo orientativo;
+  // "dudosa"-> el intervalo incluye el 50 %: no se distingue de jugar a cara o cruz;
+  // "clara" -> el intervalo queda entero por encima o por debajo del 50 %.
+  function fiabilidad(v, n) {
+    const [lo, hi] = wilson(v, n);
+    const nivel = n < 10 ? "poca" : lo <= 0.5 && hi >= 0.5 ? "dudosa" : "clara";
+    return { lo, hi, nivel };
+  }
+
+  // Prioridad de entrenamiento: arquetipos rivales ordenados por cuántas derrotas te cuestan
+  // (no por su %: un 0 % en 2 partidas pesa menos que un 40 % en 15). Solo partidas con arquetipo.
+  function prioridad(rows) {
+    const con = rows.filter((b) => b.arquetipo_rival);
+    const total = con.filter((b) => b.resultado === "derrota").length;
+    const m = new Map();
+    for (const b of con) {
+      const e = m.get(b.arquetipo_rival) || { arquetipo: b.arquetipo_rival, partidas: 0, victorias: 0, derrotas: 0 };
+      e.partidas++;
+      if (b.resultado === "victoria") e.victorias++;
+      if (b.resultado === "derrota") e.derrotas++;
+      m.set(b.arquetipo_rival, e);
+    }
+    return [...m.values()].filter((e) => e.derrotas > 0)
+      .map((e) => ({ ...e, cuota: total ? e.derrotas / total : 0 }))
+      .sort((a, b) => b.derrotas - a.derrotas || a.victorias / a.partidas - b.victorias / b.partidas);
+  }
+
+  // Categorías de los marcadores de vídeo: qué tipo de error (o acierto) se marcó.
+  const CATEGORIAS = [
+    ["elixir", "Gasto de elixir"], ["defensa", "Defensa tardía o mala"], ["colocacion", "Colocación de tropas"],
+    ["hechizo", "Hechizo mal usado"], ["ataque", "Ataque mal planteado"], ["ciclo", "Carta equivocada / ciclo"],
+    ["acierto", "Buena jugada"], ["otro", "Otro"],
+  ];
+
+  // Marcadores de un tramo i de un vídeo ([inicio, siguiente inicio)).
+  function marcasDeTramo(video, i) {
+    const ts = tramosDe(video);
+    const ini = ts[i].inicio, fin = i + 1 < ts.length ? ts[i + 1].inicio : Infinity;
+    return (video.marcadores || []).filter((m) => m.t >= ini && m.t < fin);
+  }
+
+  // Recuento de categorías en las partidas de `filas` (salida de filasVideos), de más a menos.
+  // Los marcadores sin categoría se cuentan aparte como "sin".
+  function contarCategorias(filas) {
+    const n = new Map();
+    let total = 0;
+    for (const f of filas) for (const m of marcasDeTramo(f.video, f.i)) {
+      const c = m.cat || "sin";
+      n.set(c, (n.get(c) || 0) + 1);
+      total++;
+    }
+    return { total, lista: [...n.entries()].map(([cat, num]) => ({ cat, num })).sort((a, b) => b.num - a.num) };
+  }
+
+  // Elixir agregado de varias partidas (filas de filasVideos), por resultado. analisisDe(video) da el
+  // análisis listo de su vídeo o null. Solo las repeticiones tienen el elixir del rival: las demás
+  // cuentan en «directo» y no entran en la ventaja. Cada partida pesa igual (media de sus medias).
+  function resumenElixir(filas, analisisDe) {
+    const grupos = { victoria: [], derrota: [], todas: [] };
+    let sinAnalizar = 0, directo = 0;
+    for (const f of filas) {
+      const a = analisisDe(f.video);
+      if (!a || a.estado !== "listo") { sinAnalizar++; continue; }
+      if (!a.repeticion) { directo++; continue; }
+      const ts = tramosDe(f.video);
+      const fin = f.i + 1 < ts.length ? ts[f.i + 1].inicio : null;
+      const m = metricasElixir(a.serie, f.tramo.inicio, fin, a.fps || 2);
+      if (m.ventaja_media == null) continue;
+      grupos.todas.push(m);
+      if (f.batalla && grupos[f.batalla.resultado]) grupos[f.batalla.resultado].push(m);
+    }
+    const media = (l, k) => (l.length ? l.reduce((x, m) => x + m[k], 0) / l.length : null);
+    const resumen = (l) => ({ n: l.length, ventaja: media(l, "ventaja_media"), desventaja: media(l, "pct_desventaja"),
+      ventaja_2: media(l, "pct_ventaja"), lleno_yo: media(l, "lleno_yo_s") });
+    return { victoria: resumen(grupos.victoria), derrota: resumen(grupos.derrota), todas: resumen(grupos.todas), sinAnalizar, directo };
+  }
+
+  const api = { resumenElixir, CATEGORIAS, marcasDeTramo, contarCategorias, wilson, fiabilidad, prioridad, pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas, serieLeyendas,
                 fmtTiempo, haceTiempo, resumenPasada, sugerirBatalla, parseTiempo, metricasElixir, tramosDe, tramoActivo, marcasEnTramo, filasVideos };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Stats = api;

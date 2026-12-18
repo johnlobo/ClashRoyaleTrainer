@@ -57,6 +57,21 @@ pasada: hora, batallas nuevas/duplicadas y error por cuenta, y `sana` (`true` si
 pasada terminó sin errores). `sana: false` con `ultima_pasada: null` es normal solo durante
 el primer minuto tras arrancar. El estado vive en memoria: se reinicia con el contenedor.
 
+## Fiabilidad y prioridad de entrenamiento
+
+Cada % de victorias lleva su intervalo de confianza del 95 % (Wilson) al pasar el ratón. Solo se colorea
+en rojo o verde si la muestra lo permite; si no, lleva «poca muestra» (menos de 10 partidas) o «dudoso»
+(el intervalo incluye el 50 %). La pestaña Rivales empieza por «Prioridad de entrenamiento»: los
+arquetipos ordenados por cuántas derrotas te cuestan, no por su porcentaje.
+
+## Marcadores con categoría y elixir entre partidas
+
+Cada marcador de vídeo puede llevar un tipo (gasto de elixir, defensa tardía, colocación, hechizo,
+ataque, carta equivocada, buena jugada, otro). La pestaña Vídeos cuenta los tipos marcados en las
+partidas que cumplen el filtro y compara tu elixir (ventaja media, % de tiempo con ventaja o
+desventaja de 2 o más) en victorias y derrotas. Los vídeos se analizan solos al terminar de
+convertirse; los anteriores, con «Analizar N vídeos pendientes».
+
 ## Análisis de elixir (fase 2b)
 
 En el visor de un vídeo, «Analizar elixir» lee dos veces por segundo la barra de elixir de cada

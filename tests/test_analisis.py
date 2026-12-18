@@ -215,3 +215,30 @@ def test_analisis_real_proporcion_no_calibrada(cliente, tmp_path):
     video_con_barras(tmp_path / (vid + ".mp4"), 1080, 1920, 0.7, 0.3)
     analisis.analizar(vid)
     assert "proporción" in analisis.leer(vid)["error"]
+
+
+def test_al_convertir_se_pide_el_analisis(cliente, tmp_path, monkeypatch):
+    vid = "f" * 32
+    (tmp_path / (vid + ".orig.mp4")).write_bytes(b"x")
+    (tmp_path / (vid + ".json")).write_text(json.dumps({"id": vid, "nombre": "x.mp4", "ext": ".mp4", "estado": "procesando"}))
+
+    def falso(cmd, timeout):
+        if "ffprobe" in cmd[0]:
+            return json.dumps({"streams": [{"codec_type": "video", "codec_name": "h264", "pix_fmt": "yuv420p"}], "format": {"duration": "3"}})
+        open(cmd[-1], "wb").write(b"mp4")
+        return ""
+
+    monkeypatch.setattr(videos, "ejecutar", falso)
+    videos.procesar(vid)
+    assert videos._meta(vid)["estado"] == "listo"
+    assert videos.COLA.get_nowait() == ("analizar", vid)
+    assert analisis.leer(vid)["estado"] == "procesando"
+
+
+def test_si_la_conversion_falla_no_se_analiza(cliente, tmp_path, monkeypatch):
+    vid = "f" * 32
+    (tmp_path / (vid + ".orig.mp4")).write_bytes(b"x")
+    (tmp_path / (vid + ".json")).write_text(json.dumps({"id": vid, "nombre": "x.mp4", "ext": ".mp4", "estado": "procesando"}))
+    monkeypatch.setattr(videos, "ejecutar", lambda cmd, timeout: (_ for _ in ()).throw(RuntimeError("ffmpeg falló")))
+    videos.procesar(vid)
+    assert videos._meta(vid)["estado"] == "error" and videos.COLA.empty() and analisis.leer(vid) is None

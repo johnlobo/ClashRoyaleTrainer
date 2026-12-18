@@ -77,17 +77,23 @@
     </div>
 
     <div class="tab hidden" id="tab-rivales" role="tabpanel">
+    <section class="panel">
+      <h2>Prioridad de entrenamiento</h2>
+      <p id="prio-frase"></p>
+      <table id="t-prio" class="tarjetas"><thead><tr><th>Arquetipo rival</th><th>Derrotas</th><th>De tus derrotas</th><th>Partidas</th><th>% vict.</th></tr></thead><tbody></tbody></table>
+      <p class="muted small">Ordenado por cuántas derrotas te cuesta cada rival, no por su porcentaje: es donde más copas puedes recuperar. «Poca muestra» = menos de 10 partidas; «dudoso» = con esas partidas no se distingue de un 50 %. Pasa el ratón por un porcentaje para ver su margen.</p>
+    </section>
     <div class="grid2">
       <section class="panel">
         <h2>Arquetipos rivales contra los que peor voy</h2>
         <p class="muted small">Ordenado por % de victorias. Solo con al menos el mínimo de partidas.</p>
-        <table id="t-arq"><thead><tr><th>Arquetipo rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
+        <table id="t-arq" class="tarjetas"><thead><tr><th>Arquetipo rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
       </section>
 
       <section class="panel">
         <h2>Cartas rivales contra las que peor voy</h2>
         <p class="muted small">Solo partidas 1v1 de mazo único (8 cartas).</p>
-        <table id="t-carta"><thead><tr><th>Carta rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
+        <table id="t-carta" class="tarjetas"><thead><tr><th>Carta rival</th><th>Partidas</th><th>Victorias</th><th>% vict.</th></tr></thead><tbody></tbody></table>
       </section>
     </div>
     </div>
@@ -170,6 +176,10 @@
             <select id="v-f-arq"><option value="">Todos los arquetipos</option></select>
           </label>
         </div>
+        <h4 class="v-sub">Tu elixir en estas partidas</h4>
+        <div id="v-elixir-res"></div>
+        <h4 class="v-sub">Errores marcados</h4>
+        <div id="v-cats"></div>
         <table id="t-videos" class="tarjetas"><thead><tr><th>Fecha</th><th>Cuenta</th><th>Modo</th><th>Resultado</th><th>Rival</th><th>En el vídeo</th><th>Marcas</th><th>Estado</th><th></th></tr></thead><tbody></tbody></table>
       </div>
     </section>

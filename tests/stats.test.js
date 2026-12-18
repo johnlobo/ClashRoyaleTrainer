@@ -251,3 +251,75 @@ test("metricasElixir: grabación en directo (sin rival) y tramo vacío", () => {
   const vacio = metricasElixir([[0, 4, 4]], 10, 20, 2);
   assert.deepStrictEqual([vacio.segundos, vacio.media_yo, vacio.ventaja_media], [0, null, null]);
 });
+
+const { wilson, fiabilidad, prioridad } = require("../web/static/stats.js");
+
+test("wilson: valores de referencia y casos límite", () => {
+  const r = (x) => x.map((y) => Math.round(y * 1000) / 1000);
+  assert.deepStrictEqual(r(wilson(5, 10)), [0.237, 0.763]);       // 50 % con 10 partidas: muy ancho
+  assert.deepStrictEqual(r(wilson(0, 3)), [0, 0.562]);
+  assert.deepStrictEqual(r(wilson(60, 100)), [0.502, 0.691]);
+  assert.deepStrictEqual(wilson(0, 0), [0, 1]);
+});
+
+test("fiabilidad: poca muestra, dudosa y clara", () => {
+  assert.strictEqual(fiabilidad(5, 6).nivel, "poca");              // 83 % con 6 partidas
+  assert.strictEqual(fiabilidad(6, 15).nivel, "dudosa");           // 40 % con 15: incluye el 50 %
+  assert.strictEqual(fiabilidad(2, 20).nivel, "clara");            // 10 % con 20: claramente malo
+  assert.strictEqual(fiabilidad(18, 20).nivel, "clara");
+});
+
+test("prioridad: ordena por derrotas, con su cuota, e ignora partidas sin arquetipo", () => {
+  const b = (a, r) => ({ arquetipo_rival: a, resultado: r });
+  const rows = [
+    ...Array(6).fill(b("Megacaballero", "victoria")), ...Array(9).fill(b("Megacaballero", "derrota")),
+    ...Array(3).fill(b("Rompemuros", "derrota")),
+    ...Array(6).fill(b("Montapuercos", "victoria")), ...Array(3).fill(b("Montapuercos", "derrota")),
+    ...Array(4).fill(b("Globo", "victoria")),                      // sin derrotas: no aparece
+    b("", "derrota"),                                              // multimazo: no cuenta
+  ];
+  const p = prioridad(rows);
+  assert.deepStrictEqual(p.map((x) => [x.arquetipo, x.derrotas, x.partidas]),
+    [["Megacaballero", 9, 15], ["Rompemuros", 3, 3], ["Montapuercos", 3, 9]]);   // empate a 3: peor % primero
+  assert.strictEqual(Math.round(p[0].cuota * 100), 60);           // 9 de 15 derrotas
+});
+
+const { CATEGORIAS, marcasDeTramo, contarCategorias } = require("../web/static/stats.js");
+
+test("categorías: claves únicas y con etiqueta", () => {
+  const claves = CATEGORIAS.map((c) => c[0]);
+  assert.strictEqual(new Set(claves).size, claves.length);
+  assert.ok(CATEGORIAS.every((c) => c[1]));
+});
+
+test("marcasDeTramo y contarCategorias: por partida, y solo de las partidas filtradas", () => {
+  const v1 = { battle_key: "k1", tramos: [{ battle_key: "k1", inicio: 0 }, { battle_key: "k2", inicio: 100 }],
+    marcadores: [{ t: 5, cat: "defensa" }, { t: 50, cat: "defensa" }, { t: 60 }, { t: 120, cat: "elixir" }] };
+  const v2 = { battle_key: "k3", marcadores: [{ t: 10, cat: "elixir" }, { t: 20, cat: "defensa" }] };
+  assert.deepStrictEqual(marcasDeTramo(v1, 0).map((m) => m.t), [5, 50, 60]);
+  assert.deepStrictEqual(marcasDeTramo(v1, 1).map((m) => m.t), [120]);
+  const porClave = new Map([["k1", { resultado: "derrota" }], ["k2", { resultado: "victoria" }], ["k3", { resultado: "derrota" }]]);
+  const derrotas = filasVideos([v1, v2], porClave, { resultado: "derrota" });
+  assert.deepStrictEqual(contarCategorias(derrotas), {
+    total: 5, lista: [{ cat: "defensa", num: 3 }, { cat: "sin", num: 1 }, { cat: "elixir", num: 1 }],
+  });
+  assert.deepStrictEqual(contarCategorias([]), { total: 0, lista: [] });
+});
+
+const { resumenElixir } = require("../web/static/stats.js");
+
+test("resumenElixir: por resultado, solo repeticiones analizadas, cada partida pesa igual", () => {
+  const serieA = [[0, 6, 4], [1, 6, 4], [2, 2, 8], [3, 2, 8]];      // tramo 0-2: +2 ; tramo 2-4: -6
+  const v1 = { archivo: "a", tramos: [{ battle_key: "k1", inicio: 0 }, { battle_key: "k2", inicio: 2 }] };
+  const v2 = { archivo: "b", battle_key: "k3" };                       // sin analizar
+  const v3 = { archivo: "c", battle_key: "k4" };                       // grabación en directo
+  const an = { a: { estado: "listo", repeticion: true, fps: 1, serie: serieA }, c: { estado: "listo", repeticion: false, fps: 1, serie: [[0, 5, null]] } };
+  const porClave = new Map([["k1", { resultado: "victoria" }], ["k2", { resultado: "derrota" }], ["k3", { resultado: "derrota" }], ["k4", { resultado: "derrota" }]]);
+  const r = resumenElixir(filasVideos([v1, v2, v3], porClave, {}), (v) => an[v.archivo] || null);
+  assert.deepStrictEqual([r.victoria.n, r.victoria.ventaja, r.victoria.desventaja], [1, 2, 0]);
+  assert.deepStrictEqual([r.derrota.n, r.derrota.ventaja, r.derrota.desventaja], [1, -6, 100]);
+  assert.deepStrictEqual([r.todas.n, r.todas.ventaja], [2, -2]);
+  assert.deepStrictEqual([r.sinAnalizar, r.directo], [1, 1]);
+  const vacio = resumenElixir([], () => null);
+  assert.deepStrictEqual([vacio.todas.n, vacio.todas.ventaja], [0, null]);
+});

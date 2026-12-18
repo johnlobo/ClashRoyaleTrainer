@@ -195,6 +195,16 @@ def ver(vid):
     return jsonify(a)
 
 
+def pedir(vid):
+    """Encola el análisis de un vídeo listo (si no está ya en marcha). Devuelve False si ya lo estaba."""
+    a = leer(vid)
+    if a and a.get("estado") == "procesando":
+        return False
+    _guardar(vid, {"version": VERSION, "estado": "procesando", "error": None})
+    videos.COLA.put(("analizar", vid))
+    return True
+
+
 @bp.route("/api/videos/<vid>/analisis", methods=["POST"])
 def lanzar(vid):
     if not videos.origen_ok():
@@ -202,9 +212,5 @@ def lanzar(vid):
     meta = videos._meta_o_404(vid)
     if meta.get("estado") != "listo":
         return jsonify(error="El vídeo aún no está listo"), 409
-    a = leer(vid)
-    if a and a.get("estado") == "procesando":
-        return jsonify(estado="procesando"), 202
-    _guardar(vid, {"version": VERSION, "estado": "procesando", "error": None})
-    videos.COLA.put(("analizar", vid))
+    pedir(vid)
     return jsonify(estado="procesando"), 202

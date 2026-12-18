@@ -138,6 +138,9 @@ def procesar(vid):
         _guardar_meta(vid, meta)
         return
     _guardar_meta(vid, meta)
+    # Recién convertido: se analiza el elixir sin que haya que pedirlo (va detrás en la misma cola).
+    from web import analisis   # importación diferida: analisis importa este módulo
+    analisis.pedir(vid)
 
 
 def reanudar():

@@ -6,7 +6,7 @@ let pb = null;
 let batallas = [];   // batallas crudas (sin el campo 'crudo')
 let cartas = {};     // catálogo de /cartas.json: id -> {n, i, e, h}; vacío si no está disponible
 
-const { pct, esVict, clasePct, agrupar, matchups, iconoUrl } = Stats;   // ver stats.js
+const { pct, esVict, clasePct, agrupar, matchups, iconoUrl, fiabilidad, prioridad } = Stats;   // ver stats.js
 
 Chart.defaults.animation = false;   // sin animaciones: al cambiar de pestaña las barras parpadeaban
 
@@ -227,6 +227,7 @@ function render() {
   chartModo(rows);
   chartCopas(rows);
   chartLeyendas(rows);
+  tablaPrioridad(rows);
   tablaArquetipos(rows, min);
   tablaCartas(rows, min);
   tablaMazos(rows, min);
@@ -328,10 +329,32 @@ function chartLeyendas(rows) {
   if (hay) graficoLineas("#c-pol", serie);
 }
 
+// Celda de % de victorias: solo se colorea si la muestra permite concluir algo; si no, lo dice.
+function celdaPct(v, p, etiqueta = "% vict.") {
+  const w = pct(v, p), f = fiabilidad(v, p);
+  const ic = `IC 95 %: ${Math.round(f.lo * 100)}–${Math.round(f.hi * 100)} %`;
+  const marca = f.nivel === "poca" ? `<span class="fiab" title="Solo ${p} partidas: orientativo. ${ic}">poca muestra</span>`
+    : f.nivel === "dudosa" ? `<span class="fiab" title="${ic}. No se distingue de un 50 %.">dudoso</span>` : "";
+  return `<td class="num wr ${f.nivel === "clara" ? clasePct(w) : ""}" data-label="${etiqueta}" title="${ic}">${w}%${marca}</td>`;
+}
+
 function filaTabla(nombre, p, v, extra = "") {
-  const w = pct(v, p);
-  return `<tr><td>${nombre}${extra}</td><td class="num">${p}</td><td class="num">${v}</td>
-    <td class="num wr ${clasePct(w)}">${w}%</td></tr>`;
+  return `<tr><td class="ancho">${nombre}${extra}</td><td class="num" data-label="Partidas">${p}</td>
+    <td class="num" data-label="Victorias">${v}</td>${celdaPct(v, p)}</tr>`;
+}
+
+function tablaPrioridad(rows) {
+  const cuenta = contadorVideos();          // videos.js
+  const p = prioridad(rows).slice(0, 6);
+  const f = p[0];
+  $("#prio-frase").innerHTML = f ? `El <strong>${Math.round(f.cuota * 100)} %</strong> de tus derrotas son contra
+    <strong>${esc(f.arquetipo)}</strong> (${f.derrotas} de ${Math.round(f.derrotas / f.cuota)}).` : "Sin derrotas en este periodo.";
+  $("#t-prio tbody").innerHTML = p.map((x) => `<tr>
+      <td class="ancho">${esc(x.arquetipo)}${botonVideos(cuenta({ arquetipo: x.arquetipo }), x.arquetipo)}</td>
+      <td class="num" data-label="Derrotas">${x.derrotas}</td>
+      <td class="num" data-label="De tus derrotas">${Math.round(x.cuota * 100)} %</td>
+      <td class="num" data-label="Partidas">${x.partidas}</td>
+      ${celdaPct(x.victorias, x.partidas)}</tr>`).join("");
 }
 
 function tablaArquetipos(rows, min) {
@@ -402,12 +425,11 @@ function tablaMazos(rows, min) {
     .sort((a, b) => b.partidas - a.partidas);
   $("#t-mazo tbody").innerHTML = g.length
     ? g.map((x) => {
-        const w = pct(x.victorias, x.partidas);
         const m = [...(modo.get(x.clave) || [])].map(esc).join(", ");
         return `<tr><td class="ancho">${mazoIconos(mazos.get(x.clave))}</td>
           <td class="ancho" data-label="Modo">${m}</td><td class="num" data-label="Partidas">${x.partidas}</td>
           <td class="num" data-label="Victorias">${x.victorias}</td>
-          <td class="num wr ${clasePct(w)}" data-label="% vict.">${w}%</td></tr>`;
+          ${celdaPct(x.victorias, x.partidas)}</tr>`;
       }).join("")
     : `<tr><td colspan="5" class="muted">Sin mazos con ${min}+ partidas.</td></tr>`;
 }
@@ -439,10 +461,9 @@ function tablaEnfrentamientos(rows, min) {
   const ocultas = matchups(rows, 1, mazoId).length - g.length;
   $("#t-enf tbody").innerHTML = g.length
     ? g.map((x) => {
-        const w = pct(x.victorias, x.partidas);
         return `<tr><td class="ancho">${mazoId ? "" : mazoIconos(mazos.get(x.mazo_id))}${esc(x.arquetipo)}${botonVideos(cuenta({ arquetipo: x.arquetipo, mazo_id: x.mazo_id }), x.arquetipo, x.mazo_id)}</td>
           <td class="num" data-label="Partidas">${x.partidas}</td><td class="num" data-label="Victorias">${x.victorias}</td>
-          <td class="num wr ${clasePct(w)}" data-label="% vict.">${w}%</td></tr>`;
+          ${celdaPct(x.victorias, x.partidas)}</tr>`;
       }).join("")
     : `<tr><td colspan="4" class="muted">Sin enfrentamientos con ${min}+ partidas.</td></tr>`;
   $("#enf-ocultos").textContent = ocultas > 0

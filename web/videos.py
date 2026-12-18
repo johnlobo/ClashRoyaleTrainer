@@ -26,8 +26,9 @@ bp = Blueprint("videos", __name__)
 
 EXTENSIONES = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi"}
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
-COLA = queue.Queue()          # ids de vídeos pendientes de convertir (de uno en uno)
+COLA = queue.Queue()          # trabajos de uno en uno: id (convertir) o ("analizar", id)
 _iniciado = False
+PARAR = object()              # trabajo especial: el hilo termina (apagado ordenado y tests)
 
 
 def dir_videos():
@@ -160,11 +161,17 @@ def reanudar():
 
 def _bucle():
     while True:
-        vid = COLA.get()
+        trabajo = COLA.get()
+        if trabajo is PARAR:
+            return
         try:
-            procesar(vid)
+            if isinstance(trabajo, tuple) and trabajo[0] == "analizar":
+                from web import analisis   # importación diferida: analisis importa este módulo
+                analisis.analizar(trabajo[1])
+            else:
+                procesar(trabajo)
         except Exception:  # nunca debe tumbar el hilo
-            log.exception("Fallo inesperado convirtiendo %s", vid)
+            log.exception("Fallo inesperado en el trabajo %s", trabajo)
 
 
 def iniciar():

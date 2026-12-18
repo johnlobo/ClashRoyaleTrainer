@@ -208,3 +208,7 @@ button.vid:hover { border-color: var(--series-1); }
 .chip .carta { width: 22px; }
 .chip button { border: none; background: none; color: var(--text-secondary); cursor: pointer; font-size: 15px; padding: 0 6px; }
 @media (max-width: 700px) { .chip { border-radius: 14px; } .chip .mazo { flex-wrap: wrap; } }
+
+/* análisis de elixir */
+.chart-elixir { height: 220px; margin: 6px 0 10px; cursor: crosshair; }
+@media (max-width: 700px) { .chart-elixir { height: 180px; } #t-elixir tr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -19,7 +19,7 @@ import time
 from flask import Flask, abort, jsonify, send_from_directory
 
 from cr import collect, cr_api
-from web import videos
+from web import analisis, videos
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 PB_URL = os.environ.get("PB_URL", collect.DEFAULT_PB_URL)
@@ -29,6 +29,7 @@ COOLDOWN_S = int(os.environ.get("CR_COOLDOWN_S", "30"))   # mínimo entre el fin
 log = logging.getLogger("web")
 app = Flask(__name__, static_folder=None)
 videos.init_app(app)     # biblioteca de vídeos (fase 2)
+app.register_blueprint(analisis.bp)   # análisis de elixir (fase 2b)
 
 # Catálogo de cartas (iconos) para el panel: se pide a la API una vez y se cachea.
 CARTAS_TTL = 24 * 3600      # el catálogo casi no cambia
@@ -186,6 +187,7 @@ def start_collector():
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     start_collector()
+    analisis.reanudar()
     videos.iniciar()
     port = int(os.environ.get("PORT", "8080"))
     app.run(host="0.0.0.0", port=port, threaded=True)

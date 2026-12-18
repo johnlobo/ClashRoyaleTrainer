@@ -181,8 +181,30 @@
     return { nuevas, errores };
   }
 
+  // Métricas de elixir de un tramo [desde, hasta) del vídeo, a partir de la serie del análisis
+  // ([t, yo, rival], elixir 0-10 o null). `fps`: fotogramas por segundo de la serie.
+  // «Lleno» = barra a 9,5 o más: el elixir que se genera ahí se pierde.
+  function metricasElixir(serie, desde, hasta, fps) {
+    const fin = hasta == null ? Infinity : hasta;
+    const pts = (serie || []).filter((p) => p[0] >= desde && p[0] < fin && (p[1] != null || p[2] != null));
+    const media = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+    const yo = pts.map((p) => p[1]).filter((x) => x != null);
+    const rival = pts.map((p) => p[2]).filter((x) => x != null);
+    const dif = pts.filter((p) => p[1] != null && p[2] != null).map((p) => p[1] - p[2]);
+    const pct = (n) => (dif.length ? Math.round((100 * n) / dif.length) : null);
+    return {
+      segundos: pts.length / fps,
+      media_yo: media(yo), media_rival: media(rival),
+      lleno_yo_s: yo.filter((x) => x >= 9.5).length / fps,
+      lleno_rival_s: rival.length ? rival.filter((x) => x >= 9.5).length / fps : null,
+      ventaja_media: media(dif),
+      pct_ventaja: pct(dif.filter((d) => d >= 2).length),
+      pct_desventaja: pct(dif.filter((d) => d <= -2).length),
+    };
+  }
+
   const api = { pct, esVict, clasePct, agrupar, matchups, iconoUrl, serieCopas, serieLeyendas,
-                fmtTiempo, haceTiempo, resumenPasada, sugerirBatalla, parseTiempo, tramosDe, tramoActivo, marcasEnTramo, filasVideos };
+                fmtTiempo, haceTiempo, resumenPasada, sugerirBatalla, parseTiempo, metricasElixir, tramosDe, tramoActivo, marcasEnTramo, filasVideos };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Stats = api;
 })(typeof window !== "undefined" ? window : globalThis);

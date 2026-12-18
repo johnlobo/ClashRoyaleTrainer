@@ -17,6 +17,9 @@ let sinGuardar = false;
 let filtroMazo = "";        // mazo_id al que se ha filtrado desde la tabla de enfrentamientos ("" = ninguno)
 let temporizador = null;
 let faltaColeccion = false; // la colección 'videos' aún no está aplicada en PocketBase
+let analisis = null;        // resultado de /api/videos/<id>/analisis del vídeo abierto
+let graficoElixir = null;
+let sondeoAnalisis = null;
 
 const porClave = () => new Map(batallas.map((b) => [b.battle_key, b]));
 const duracionDe = (v) => metas[v.archivo]?.duracion ?? null;
@@ -239,6 +242,7 @@ function abrirVisor(v, i) {
   pintarContexto();
   renderTramos();
   renderMarcas();
+  cargarAnalisis();
   $("#v-visor").classList.remove("hidden");
   $("#v-visor").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -248,6 +252,7 @@ function cerrarVisor(forzar) {
   $("#v-video").pause();
   $("#v-video").removeAttribute("src");
   $("#v-visor").classList.add("hidden");
+  clearTimeout(sondeoAnalisis);
   videoActual = null;
   setSinGuardar(false);
 }
@@ -298,7 +303,7 @@ function accionTramos(ev) {
   if (btn.dataset.accion === "ir-tramo") { video.currentTime = tramos[i].inicio; video.play(); }
   else if (btn.dataset.accion === "aqui") {
     tramos[i].inicio = Math.floor(video.currentTime || 0);
-    ordenarTramos(); setSinGuardar(true); renderTramos(); pintarContexto();
+    ordenarTramos(); setSinGuardar(true); renderTramos(); pintarContexto(); pintarAnalisis();
   } else if (btn.dataset.accion === "quitar-tramo" && tramos.length > 1) {
     tramos.splice(i, 1);
     tramoVisible = Stats.tramoActivo(tramos, video.currentTime || 0);
@@ -319,6 +324,7 @@ function cambioTramos(ev) {
   setSinGuardar(true);
   renderTramos();
   pintarContexto();
+  pintarAnalisis();
 }
 
 function anadirTramo() {
@@ -333,6 +339,7 @@ function anadirTramo() {
 
 // Al reproducir, el título y los mazos siguen a la partida que se está viendo.
 function alAvanzar() {
+  if (graficoElixir) graficoElixir.draw();
   const a = Stats.tramoActivo(tramos, $("#v-video").currentTime || 0);
   if (a === tramoVisible) return;
   tramoVisible = a;
@@ -397,6 +404,8 @@ function iniciarVideos() {
   $("#v-notas").addEventListener("input", () => setSinGuardar(true));
   $("#v-video").addEventListener("timeupdate", alAvanzar);
   $("#v-add-tramo").addEventListener("click", anadirTramo);
+  $("#v-analizar").addEventListener("click", lanzarAnalisis);
+  $("#v-video").addEventListener("seeked", () => graficoElixir && graficoElixir.draw());
   $("#v-tramos").addEventListener("click", accionTramos);
   $("#v-tramos").addEventListener("change", cambioTramos);
   $("#v-marcas").addEventListener("click", (ev) => {
@@ -410,4 +419,127 @@ function iniciarVideos() {
     if (ev.target.matches("input[data-i]")) { marcadores[Number(ev.target.dataset.i)].nota = ev.target.value; setSinGuardar(true); }
   });
   window.addEventListener("beforeunload", (ev) => { if (sinGuardar) { ev.preventDefault(); ev.returnValue = ""; } });
+}
+
+// --- análisis de elixir (fase 2b) ----------------------------------------------------------
+
+function urlAnalisis(v) { return "api/videos/" + encodeURIComponent(v.archivo) + "/analisis"; }
+
+async function cargarAnalisis() {
+  const v = videoActual;
+  clearTimeout(sondeoAnalisis);
+  analisis = null;
+  pintarAnalisis();
+  if (!v) return;
+  let d = null;
+  try { const r = await fetch(urlAnalisis(v)); d = r.ok ? await r.json() : null; } catch (_) {}
+  if (d?.estado === "sin_analizar") d = null;
+  if (videoActual !== v) return;                       // se abrió otro vídeo mientras tanto
+  analisis = d;
+  pintarAnalisis();
+  if (d?.estado === "procesando") sondeoAnalisis = setTimeout(cargarAnalisis, 3000);
+}
+
+async function lanzarAnalisis() {
+  if (!videoActual) return;
+  $("#v-analizar").disabled = true;
+  try {
+    const r = await fetch(urlAnalisis(videoActual), { method: "POST" });
+    const d = await r.json().catch(() => ({}));
+    if (r.status !== 202) {
+      $("#v-analisis-estado").textContent = d.error || "No se pudo lanzar el análisis (HTTP " + r.status + ").";
+      $("#v-analizar").disabled = false;
+      return;
+    }
+  } catch (_) {
+    $("#v-analisis-estado").textContent = "No se pudo contactar con el servidor.";
+    $("#v-analizar").disabled = false;
+    return;
+  }
+  cargarAnalisis();
+}
+
+function pintarAnalisis() {
+  const a = analisis, listo = a?.estado === "listo";
+  const btn = $("#v-analizar");
+  btn.disabled = a?.estado === "procesando";
+  btn.textContent = listo || a?.estado === "error" ? "Volver a analizar" : "Analizar elixir";
+  $("#v-analisis-estado").textContent =
+    !a ? "Lee tu barra de elixir y, en las repeticiones, también la del rival."
+    : a.estado === "procesando" ? "Analizando… (puede tardar un minuto)"
+    : a.estado === "error" ? "No se pudo analizar: " + (a.error || "error desconocido") : "";
+  $("#v-elixir").classList.toggle("hidden", !listo);
+  if (!listo) { if (graficoElixir) { graficoElixir.destroy(); graficoElixir = null; } return; }
+
+  $("#v-elixir-nota").textContent = a.repeticion ? ""
+    : "Solo se ve tu elixir. Para ver también el del rival, graba la repetición de la partida en vez de la partida en directo.";
+  dibujarElixir();
+  tablaElixir();
+}
+
+function dibujarElixir() {
+  const serie = analisis.serie;
+  const punto = (i) => serie.map((p) => ({ x: p[0], y: p[i] }));
+  const datasets = [{ label: "Tú", data: punto(1), borderColor: css("--series-1"), backgroundColor: css("--series-1"),
+                      borderWidth: 2, pointRadius: 0, tension: 0, spanGaps: false }];
+  if (analisis.repeticion) datasets.push({ label: "Rival", data: punto(2), borderColor: css("--series-2"),
+                      backgroundColor: css("--series-2"), borderWidth: 2, pointRadius: 0, tension: 0, spanGaps: false });
+  // usa el gráfico que recibe el complemento: también se dibuja durante su creación
+  const linea = (c, x, color, guion) => { const ctx = c.ctx; ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(guion);
+    ctx.beginPath(); ctx.moveTo(x, c.chartArea.top); ctx.lineTo(x, c.chartArea.bottom); ctx.stroke(); ctx.restore(); };
+  const marcas = {
+    id: "marcas",
+    afterDatasetsDraw(c) {
+      const sx = c.scales.x;
+      tramos.forEach((t, i) => { if (i > 0) linea(c, sx.getPixelForValue(t.inicio), css("--text-secondary"), [4, 4]); });
+      const t = $("#v-video").currentTime || 0;
+      if (t >= sx.min && t <= sx.max) linea(c, sx.getPixelForValue(t), css("--text-primary"), []);
+    },
+  };
+  if (graficoElixir) graficoElixir.destroy();
+  graficoElixir = new Chart($("#c-elixir").getContext("2d"), {
+    type: "line",
+    data: { datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, parsing: false, animation: false,
+      interaction: { mode: "nearest", axis: "x", intersect: false },
+      scales: {
+        x: { type: "linear", min: 0, max: serie.length ? serie[serie.length - 1][0] : 1,
+             ticks: { color: css("--text-secondary"), callback: (v) => Stats.fmtTiempo(v), maxTicksLimit: 8 } },
+        y: { min: 0, max: 10, ticks: { color: css("--text-secondary"), stepSize: 2 } },
+      },
+      plugins: {
+        legend: { display: true, labels: { color: css("--text-primary") } },
+        tooltip: { callbacks: { title: (it) => Stats.fmtTiempo(it[0].parsed.x) } },
+      },
+      onClick: (ev, _el, c) => {
+        const t = c.scales.x.getValueForPixel(ev.x);
+        if (t != null && t >= 0) { $("#v-video").currentTime = t; }
+      },
+    },
+    plugins: [marcas],
+  });
+}
+
+function tablaElixir() {
+  const mapa = porClave(), serie = analisis.serie, fps = analisis.fps || 2;
+  const fin = serie.length ? serie[serie.length - 1][0] + 1 / fps : 0;
+  const n = (x) => (x == null ? "—" : x.toFixed(1).replace(".", ","));
+  const pc = (x) => (x == null ? "—" : x + " %");
+  const s = (x) => (x == null ? "—" : Math.round(x) + " s");
+  $("#t-elixir tbody").innerHTML = tramos.map((t, i) => {
+    const hasta = i + 1 < tramos.length ? tramos[i + 1].inicio : fin;
+    const m = Stats.metricasElixir(serie, t.inicio, hasta, fps);
+    const b = mapa.get(t.battle_key);
+    const nombre = b ? `${b.resultado === "victoria" ? "Victoria" : b.resultado === "derrota" ? "Derrota" : "Empate"} ${b.coronas}-${b.coronas_rival}`
+      + (b.arquetipo_rival ? " vs " + b.arquetipo_rival : "") : "Partida " + (i + 1);
+    const vent = m.ventaja_media == null ? "—" : (m.ventaja_media > 0 ? "+" : "") + n(m.ventaja_media);
+    const clase = m.ventaja_media == null ? "" : m.ventaja_media >= 0.5 ? "hi" : m.ventaja_media <= -0.5 ? "lo" : "";
+    return `<tr><td class="ancho">${esc(nombre)} <span class="muted small">${Stats.fmtTiempo(t.inicio)}–${Stats.fmtTiempo(hasta)}</span></td>
+      <td data-label="Elixir medio (tú · rival)">${n(m.media_yo)} · ${n(m.media_rival)}</td>
+      <td class="wr ${clase}" data-label="Ventaja media">${vent}</td>
+      <td data-label="Con ventaja ≥ 2">${pc(m.pct_ventaja)}</td>
+      <td data-label="Con desventaja ≥ 2">${pc(m.pct_desventaja)}</td>
+      <td data-label="Barra llena (tú · rival)">${s(m.lleno_yo_s)} · ${s(m.lleno_rival_s)}</td></tr>`;
+  }).join("");
 }

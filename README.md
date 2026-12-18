@@ -57,6 +57,17 @@ pasada: hora, batallas nuevas/duplicadas y error por cuenta, y `sana` (`true` si
 pasada terminó sin errores). `sana: false` con `ultima_pasada: null` es normal solo durante
 el primer minuto tras arrancar. El estado vive en memoria: se reinicia con el contenedor.
 
+## Análisis de elixir (fase 2b)
+
+En el visor de un vídeo, «Analizar elixir» lee dos veces por segundo la barra de elixir de cada
+jugador (`web/analisis.py`, con ffmpeg y Python estándar) y guarda la serie junto al vídeo
+(`<id>.analisis.json`). En una **repetición** del juego se ven las barras de los dos jugadores; en una
+grabación en directo, solo la tuya. El visor muestra las dos curvas sincronizadas con el vídeo y, por
+cada partida del vídeo, el elixir medio, la ventaja media, el % de tiempo con ventaja o desventaja de
+2 o más y los segundos con la barra llena. Calibrado para pantallas 20:9 (p. ej. 864x1920); otras
+proporciones se rechazan con un mensaje. Tests: `tests/test_analisis.py` (los de ffmpeg real se saltan
+sin ffmpeg; el CI lo instala).
+
 ## Lectura de batallas a demanda
 
 El botón «↻ Actualizar batallas» (visible en todas las pestañas) lee ya las batallas de tus cuentas, sin

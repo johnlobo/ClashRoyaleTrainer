@@ -223,3 +223,31 @@ test("filasVideos: filtra también por el mazo propio (para enlazar desde la tab
   assert.deepStrictEqual(claves({ mazo_id: "NO" }), []);
   assert.deepStrictEqual(claves({ arquetipo: "Golem" }).length, 2);                        // sin mazo: todos los del arquetipo
 });
+
+const { metricasElixir } = require("../web/static/stats.js");
+
+test("metricasElixir: medias, barra llena y ventaja en un tramo", () => {
+  const serie = [
+    [0, null, null],          // pantalla de carga: no cuenta
+    [0.5, 5, 7], [1, 9.5, 6], [1.5, 10, 10], [2, 3, 6],
+    [2.5, 8, null],           // un fotograma sin la barra del rival
+    [10, 1, 1],               // fuera del tramo
+  ];
+  const m = metricasElixir(serie, 0, 5, 2);
+  assert.strictEqual(m.segundos, 2.5);                         // 5 puntos con datos / 2 fps
+  assert.strictEqual(m.media_yo, (5 + 9.5 + 10 + 3 + 8) / 5);
+  assert.strictEqual(m.media_rival, (7 + 6 + 10 + 6) / 4);
+  assert.strictEqual(m.lleno_yo_s, 1);                         // 9.5 y 10 -> 2 fotogramas
+  assert.strictEqual(m.lleno_rival_s, 0.5);
+  assert.strictEqual(m.ventaja_media, (-2 + 3.5 + 0 - 3) / 4);
+  assert.strictEqual(m.pct_ventaja, 25);                       // +3.5
+  assert.strictEqual(m.pct_desventaja, 50);                    // -2 y -3
+});
+
+test("metricasElixir: grabación en directo (sin rival) y tramo vacío", () => {
+  const solo = metricasElixir([[0, 4, null], [0.5, 6, null]], 0, null, 2);
+  assert.strictEqual(solo.media_yo, 5);
+  assert.deepStrictEqual([solo.media_rival, solo.lleno_rival_s, solo.ventaja_media, solo.pct_ventaja], [null, null, null, null]);
+  const vacio = metricasElixir([[0, 4, 4]], 10, 20, 2);
+  assert.deepStrictEqual([vacio.segundos, vacio.media_yo, vacio.ventaja_media], [0, null, null]);
+});

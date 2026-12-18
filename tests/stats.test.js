@@ -207,3 +207,19 @@ test("resumenPasada: suma las nuevas y reúne los errores de la lectura y de cad
   assert.deepStrictEqual(resumenPasada(mal), { nuevas: 4, errores: ["#A: HTTP 503 al pedir /players"] });
   assert.deepStrictEqual(resumenPasada({ ok: false, error: "Faltan COLECTOR_EMAIL", cuentas: {} }).errores, ["Faltan COLECTOR_EMAIL"]);
 });
+
+test("filasVideos: filtra también por el mazo propio (para enlazar desde la tabla de enfrentamientos)", () => {
+  const porClave = new Map([
+    ["k1", { resultado: "derrota", arquetipo_rival: "Golem", mazo_id: "M1" }],
+    ["k2", { resultado: "victoria", arquetipo_rival: "Golem", mazo_id: "M2" }],
+    ["k3", { resultado: "derrota", arquetipo_rival: "Globo", mazo_id: "M1" }],
+  ]);
+  const vids = [{ id: 1, battle_key: "k1", tramos: [{ battle_key: "k1", inicio: 0 }, { battle_key: "k2", inicio: 100 }] }, { id: 2, battle_key: "k3" }, { id: 3, battle_key: "?" }];
+  const claves = (f) => filasVideos(vids, porClave, f).map((x) => x.tramo.battle_key);
+  assert.deepStrictEqual(claves({ mazo_id: "M1" }), ["k1", "k3"]);
+  assert.deepStrictEqual(claves({ mazo_id: "M1", arquetipo: "Golem" }), ["k1"]);          // el cruce de una fila de la tabla
+  assert.deepStrictEqual(claves({ mazo_id: "M2", arquetipo: "Golem" }), ["k2"]);          // otro tramo del mismo vídeo
+  assert.deepStrictEqual(claves({ mazo_id: "M1", arquetipo: "Globo", resultado: "victoria" }), []);
+  assert.deepStrictEqual(claves({ mazo_id: "NO" }), []);
+  assert.deepStrictEqual(claves({ arquetipo: "Golem" }).length, 2);                        // sin mazo: todos los del arquetipo
+});

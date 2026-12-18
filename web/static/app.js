@@ -335,11 +335,13 @@ function filaTabla(nombre, p, v, extra = "") {
 }
 
 function tablaArquetipos(rows, min) {
+  const cuenta = contadorVideos();          // videos.js
   const g = agrupar(rows, (b) => b.arquetipo_rival)
     .filter((x) => x.partidas >= min)
     .sort((a, b) => pct(a.victorias, a.partidas) - pct(b.victorias, b.partidas));
   $("#t-arq tbody").innerHTML = g.length
-    ? g.map((x) => filaTabla(esc(x.clave), x.partidas, x.victorias)).join("")
+    ? g.map((x) => filaTabla(esc(x.clave), x.partidas, x.victorias,
+        botonVideos(cuenta({ arquetipo: x.clave }), x.clave))).join("")
     : `<tr><td colspan="4" class="muted">Sin datos con ${min}+ partidas.</td></tr>`;
 }
 
@@ -433,11 +435,12 @@ function tablaEnfrentamientos(rows, min) {
   const mazoId = sel.value;
   $("#mazo-elegido").innerHTML = mazoId ? mazoIconos(mazos.get(mazoId)) : "";
   const g = matchups(rows, min, mazoId);
+  const cuenta = contadorVideos();          // videos.js
   const ocultas = matchups(rows, 1, mazoId).length - g.length;
   $("#t-enf tbody").innerHTML = g.length
     ? g.map((x) => {
         const w = pct(x.victorias, x.partidas);
-        return `<tr><td class="ancho">${mazoId ? "" : mazoIconos(mazos.get(x.mazo_id))}${esc(x.arquetipo)}</td>
+        return `<tr><td class="ancho">${mazoId ? "" : mazoIconos(mazos.get(x.mazo_id))}${esc(x.arquetipo)}${botonVideos(cuenta({ arquetipo: x.arquetipo, mazo_id: x.mazo_id }), x.arquetipo, x.mazo_id)}</td>
           <td class="num" data-label="Partidas">${x.partidas}</td><td class="num" data-label="Victorias">${x.victorias}</td>
           <td class="num wr ${clasePct(w)}" data-label="% vict.">${w}%</td></tr>`;
       }).join("")

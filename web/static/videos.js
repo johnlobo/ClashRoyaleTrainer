@@ -14,6 +14,7 @@ let tramos = [];            // partidas del vídeo abierto, ordenadas por inicio
 let marcadores = [];        // [{t: segundos, nota}] del vídeo abierto
 let tramoVisible = 0;       // índice del tramo que se está reproduciendo
 let sinGuardar = false;
+let filtroMazo = "";        // mazo_id al que se ha filtrado desde la tabla de enfrentamientos ("" = ninguno)
 let temporizador = null;
 let faltaColeccion = false; // la colección 'videos' aún no está aplicada en PocketBase
 
@@ -31,6 +32,33 @@ async function cargarVideos() {
   }
   await refrescarMetas();
   renderVideos();
+  refrescarEnlaces();
+}
+
+// Las tablas de rivales y enfrentamientos llevan junto a cada fila cuántas partidas en vídeo tiene.
+function refrescarEnlaces() {
+  if (typeof render === "function") render();
+}
+
+// Devuelve f -> nº de partidas en vídeo que cumplen el filtro f ({arquetipo, mazo_id}).
+function contadorVideos() {
+  const mapa = porClave();
+  return (f) => Stats.filasVideos(videos, mapa, f).length;
+}
+
+function botonVideos(n, arquetipo, mazoId) {
+  return n ? `<button class="vid" data-arq="${esc(arquetipo)}" data-mazo="${esc(mazoId || "")}"
+    title="Ver ${n === 1 ? "la partida en vídeo" : "las " + n + " partidas en vídeo"}">▶ ${n}</button>` : "";
+}
+
+// Salta a la pestaña Vídeos con el filtro de una fila de las tablas.
+function irAVideos(arquetipo, mazoId) {
+  filtroMazo = mazoId || "";
+  $("#v-f-res").value = "";
+  $("#v-f-arq").value = arquetipo || "";
+  renderVideos();
+  mostrarTab("videos");
+  $("#panel-videos").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // Estado de cada fichero en el servidor; mientras alguno se convierte, vuelve a mirar cada 3 s.
@@ -74,7 +102,15 @@ function renderVideos() {
     arqs.map((a) => `<option value="${esc(a)}">${esc(a)}</option>`).join("");
   sel.value = arqs.includes(previo) ? previo : "";
 
-  const filas = Stats.filasVideos(videos, mapa, { resultado: $("#v-f-res").value, arquetipo: sel.value }, duracionDe);
+  const chip = $("#v-chip");
+  const conMazo = filtroMazo ? [...batallas].reverse().find((b) => b.mazo_id === filtroMazo) : null;
+  if (filtroMazo && !conMazo) filtroMazo = "";          // ese mazo ya no está en los datos
+  chip.classList.toggle("hidden", !filtroMazo);
+  chip.innerHTML = filtroMazo ? `<span class="chip">Solo partidas con este mazo ${mazoIconos(conMazo.mazo)}
+    <button data-accion="quitar-mazo" title="Quitar este filtro" aria-label="Quitar el filtro de mazo">✕</button></span>` : "";
+
+  const filas = Stats.filasVideos(videos, mapa,
+    { resultado: $("#v-f-res").value, arquetipo: sel.value, mazo_id: filtroMazo }, duracionDe);
   $("#t-videos tbody").innerHTML = filas.length ? filas.map((f) => {
     const b = f.batalla, m = metas[f.video.archivo] || {};
     const fecha = b ? new Date(b.battle_time.replace(" ", "T")).toLocaleString("es-ES", FECHA) : "—";
@@ -339,6 +375,7 @@ async function guardarVisor() {
     videoActual = nuevo;
     setSinGuardar(false);
     renderVideos();
+    refrescarEnlaces();
   } catch (e) { alert("No se pudo guardar: " + (e?.message || e)); }
 }
 
@@ -347,6 +384,13 @@ function iniciarVideos() {
   $("#v-subir").addEventListener("click", subir);
   ["#v-f-res", "#v-f-arq"].forEach((s) => $(s).addEventListener("change", renderVideos));
   $("#t-videos").addEventListener("click", accionLista);
+  $("#v-chip").addEventListener("click", (ev) => {
+    if (ev.target.closest('button[data-accion="quitar-mazo"]')) { filtroMazo = ""; renderVideos(); }
+  });
+  ["#t-arq", "#t-enf"].forEach((t) => $(t).addEventListener("click", (ev) => {
+    const b = ev.target.closest("button.vid");
+    if (b) irAVideos(b.dataset.arq, b.dataset.mazo);
+  }));
   $("#v-marcar").addEventListener("click", marcarAqui);
   $("#v-guardar").addEventListener("click", guardarVisor);
   $("#v-cerrar").addEventListener("click", () => cerrarVisor(false));

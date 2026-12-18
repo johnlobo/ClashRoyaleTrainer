@@ -196,3 +196,15 @@ td.acciones { white-space: nowrap; text-align: right; } td.acciones .btn { paddi
 /* lectura de batallas a demanda */
 .lectura-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: -4px 0 14px; }
 .lectura-barra .btn { padding: 6px 12px; font-size: 13px; }
+
+/* enlaces de las tablas a los vídeos */
+button.vid { margin-left: 8px; padding: 1px 9px; border: 1px solid var(--border); border-radius: 999px;
+             background: var(--surface-0); color: var(--series-1); font-size: 12px; font-weight: 600; cursor: pointer; }
+button.vid:hover { border-color: var(--series-1); }
+#v-chip { margin: 12px 0 0; }
+.chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 6px 4px 12px;
+        border: 1px solid var(--series-1); border-radius: 999px; font-size: 13px; }
+.chip .mazo { display: inline-flex; margin: 0; flex-wrap: nowrap; }
+.chip .carta { width: 22px; }
+.chip button { border: none; background: none; color: var(--text-secondary); cursor: pointer; font-size: 15px; padding: 0 6px; }
+@media (max-width: 700px) { .chip { border-radius: 14px; } .chip .mazo { flex-wrap: wrap; } }

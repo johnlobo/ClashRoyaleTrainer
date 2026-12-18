@@ -139,7 +139,7 @@
     return (marcadores || []).filter((m) => m.t >= ini && m.t < fin).length;
   }
 
-  // Una fila por partida de cada vídeo, filtrada por resultado y arquetipo rival de SU batalla.
+  // Una fila por partida de cada vídeo, filtrada por resultado, arquetipo rival y mazo propio de SU batalla.
   // Con un filtro activo, un tramo cuya batalla no se conoce no lo cumple. `fin` es el inicio del
   // siguiente tramo o, en el último, la duración del vídeo (duracionDe(video), si se conoce).
   function filasVideos(videos, porClave, f, duracionDe) {
@@ -150,6 +150,7 @@
         const b = porClave.get(t.battle_key);
         if (f.resultado && (!b || b.resultado !== f.resultado)) return;
         if (f.arquetipo && (!b || b.arquetipo_rival !== f.arquetipo)) return;
+        if (f.mazo_id && (!b || b.mazo_id !== f.mazo_id)) return;
         const fin = i + 1 < ts.length ? ts[i + 1].inicio : (duracionDe ? duracionDe(v) : null);
         filas.push({ video: v, tramo: t, i, batalla: b, fin: fin == null ? null : fin, marcas: marcasEnTramo(v.marcadores, ts, i) });
       });

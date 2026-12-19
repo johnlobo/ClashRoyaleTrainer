@@ -19,6 +19,10 @@ let temporizador = null;
 let faltaColeccion = false; // la colección 'videos' aún no está aplicada en PocketBase
 let analisis = null;        // resultado de /api/videos/<id>/analisis del vídeo abierto
 let analisisVideos = {};    // archivo -> análisis de cada vídeo (para comparar entre partidas)
+// Versión del análisis que da por buena esta web. La 1 leía mal las grabaciones en directo
+// (su barra está en otro sitio, y el nombre rosa del rival podía tomarse por la barra del rival).
+const VERSION_ANALISIS = 2;
+const desfasado = (a) => !!a && a.estado === "listo" && (a.version || 1) < VERSION_ANALISIS;
 let graficoElixir = null;
 let sondeoAnalisis = null;
 
@@ -80,6 +84,9 @@ async function refrescarMetas() {
       analisisVideos[v.archivo] = d && d.estado !== "sin_analizar" ? d : null;
     } catch (_) { /* se queda el anterior */ }
   }));
+  // si el vídeo abierto en el visor tiene un análisis distinto (p. ej. reanalizado con «pendientes»), se repinta
+  const nuevo = videoActual && analisisVideos[videoActual.archivo];
+  if (nuevo && (nuevo.estado !== analisis?.estado || nuevo.version !== analisis?.version)) { analisis = nuevo; pintarAnalisis(); }
   clearTimeout(temporizador);
   if (videos.some((v) => metas[v.archivo]?.estado === "procesando" || analisisVideos[v.archivo]?.estado === "procesando")) {
     temporizador = setTimeout(async () => { await refrescarMetas(); renderVideos(); }, 4000);
@@ -477,14 +484,15 @@ async function lanzarAnalisis() {
 }
 
 function pintarAnalisis() {
-  const a = analisis, listo = a?.estado === "listo";
+  const a = analisis, viejo = desfasado(a), listo = a?.estado === "listo" && !viejo;
   const btn = $("#v-analizar");
   btn.disabled = a?.estado === "procesando";
-  btn.textContent = listo || a?.estado === "error" ? "Volver a analizar" : "Analizar elixir";
+  btn.textContent = listo || viejo || a?.estado === "error" ? "Volver a analizar" : "Analizar elixir";
   $("#v-analisis-estado").textContent =
     !a ? "Lee tu barra de elixir y, en las repeticiones, también la del rival."
     : a.estado === "procesando" ? "Analizando… (puede tardar un minuto)"
-    : a.estado === "error" ? "No se pudo analizar: " + (a.error || "error desconocido") : "";
+    : a.estado === "error" ? "No se pudo analizar: " + (a.error || "error desconocido")
+    : viejo ? "Este análisis se hizo con una versión anterior que leía mal las grabaciones en directo. Vuelve a analizarlo." : "";
   $("#v-elixir").classList.toggle("hidden", !listo);
   if (!listo) { if (graficoElixir) { graficoElixir.destroy(); graficoElixir = null; } return; }
 
@@ -578,11 +586,11 @@ function pintarCategorias(filas) {
 
 function pendientesDeAnalizar() {
   return videos.filter((v) => metas[v.archivo]?.estado === "listo"
-    && (!analisisVideos[v.archivo] || analisisVideos[v.archivo].estado === "error"));
+    && (!analisisVideos[v.archivo] || analisisVideos[v.archivo].estado === "error" || desfasado(analisisVideos[v.archivo])));
 }
 
 function pintarResumenElixir(filas) {
-  const r = Stats.resumenElixir(filas, (v) => analisisVideos[v.archivo] || null);
+  const r = Stats.resumenElixir(filas, (v) => (desfasado(analisisVideos[v.archivo]) ? null : analisisVideos[v.archivo] || null));
   const n = (x) => (x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(1).replace(".", ","));
   const pc = (x) => (x == null ? "—" : Math.round(x) + " %");
   const s = (x) => (x == null ? "—" : Math.round(x) + " s");

@@ -14,36 +14,80 @@ import pytest
 from web import analisis, server, videos
 
 HAY_FFMPEG = shutil.which("ffmpeg") and shutil.which("ffprobe")
-ANCHO = analisis.X1 - analisis.X0
-MAGENTA, FONDO = (230, 90, 225), (40, 60, 100)
+MAGENTA, FONDO, BLANCO = (230, 90, 225), (40, 60, 100), (255, 250, 255)
 
 
-def franja(fraccion, filas_magenta=3):
-    """Una franja de ALTO_FRANJA filas con la barra llena hasta `fraccion` en `filas_magenta` filas."""
-    corte = round(ANCHO * fraccion)
-    out = bytearray()
+def franja(tramo=None, fraccion=0.0, gota=None, filas_magenta=3, letras=None):
+    """Franja de ALTO_FRANJA filas a todo lo ancho. `tramo` = (x0, x1) de la barra, llena hasta
+    `fraccion`; `gota` = (x0, x1) pintado de magenta; `letras` = (x0, x1) con magenta salteado."""
+    px = [[FONDO] * analisis.ANCHO for _ in range(analisis.ALTO_FRANJA)]
     for f in range(analisis.ALTO_FRANJA):
-        for x in range(ANCHO):
-            out += bytes(MAGENTA if (x < corte and f < filas_magenta) else FONDO)
-    return bytes(out)
+        if tramo and f < filas_magenta:
+            x0, x1 = tramo
+            for x in range(x0, x0 + round((x1 - x0) * fraccion)):
+                px[f][x] = MAGENTA
+        if gota:
+            for x in range(*gota):
+                px[f][x] = MAGENTA
+        if letras:
+            for x in range(*letras):
+                px[f][x] = MAGENTA if x % 3 == 0 else BLANCO     # trazos sueltos, como el texto
+    return b"".join(bytes(c) for fila in px for c in fila)
+
+
+REP, DIR = analisis.BARRA_YO["repeticion"], analisis.BARRA_YO["directo"]
+RIV = analisis.BARRA_RIVAL
+
+
+def repeticion(frac_rival, frac_yo):
+    return franja(RIV, frac_rival, analisis.GOTA_RIVAL) + franja(REP, frac_yo, analisis.GOTA_YO["repeticion"])
+
+
+def directo(frac_yo, letras_arriba=True):
+    arriba = franja(letras=(40, 140)) if letras_arriba else franja()
+    return arriba + franja(DIR, frac_yo, analisis.GOTA_YO["directo"])
 
 
 # --- lectura de las barras ------------------------------------------------------------
 
 @pytest.mark.parametrize("fraccion,esperado", [(0.7, 7.0), (1.0, 10.0), (0.05, 0.5), (0.35, 3.5)])
-def test_leer_barra(fraccion, esperado):
-    assert analisis.leer_barra(franja(fraccion), ANCHO) == esperado
+def test_leer_barra_en_cada_calibracion(fraccion, esperado):
+    for tramo in (REP, DIR, RIV):
+        assert analisis.leer_barra(franja(tramo, fraccion), *tramo) == esperado
 
 
 def test_leer_barra_sin_barra_y_ruido():
-    assert analisis.leer_barra(franja(0), ANCHO) is None
-    assert analisis.leer_barra(franja(0.8, filas_magenta=1), ANCHO) is None   # una sola fila: ruido
+    assert analisis.leer_barra(franja(), *REP) is None
+    assert analisis.leer_barra(franja(REP, 0.8, filas_magenta=1), *REP) is None    # una sola fila: ruido
 
 
-def test_leer_fotogramas_rival_encima_y_yo_debajo():
-    datos = franja(0.7) + franja(0.3) + franja(0) + franja(0.9)
-    assert analisis.leer_fotogramas(datos) == [[0.0, 3.0, 7.0], [0.5, 9.0, None]]
-    assert analisis.leer_fotogramas(b"") == []
+def test_letras_rosas_no_son_una_barra_con_continuidad():
+    f = franja(letras=(40, 140))
+    assert analisis.leer_barra(f, *RIV, continuidad=analisis.CONTINUIDAD_RIVAL) is None
+    assert analisis.leer_barra(f, *RIV) is not None                                 # sin el requisito, engañaría
+
+
+def test_repeticion_se_detecta_y_lee_las_dos_barras():
+    datos = repeticion(0.7, 0.3) + repeticion(0.0, 0.9)
+    serie, rep = analisis.leer_fotogramas(datos)
+    assert rep is True
+    assert serie == [[0.0, 3.0, 7.0], [0.5, 9.0, 0.0]]                               # gota sin relleno = 0
+
+
+def test_directo_usa_su_calibracion_e_ignora_el_nombre_del_rival():
+    datos = directo(0.3) + directo(1.0) + directo(0.0)
+    serie, rep = analisis.leer_fotogramas(datos)
+    assert rep is False
+    assert serie == [[0.0, 3.0, None], [0.5, 10.0, None], [1.0, 0.0, None]]
+    # con la calibración de la repetición, 3 de elixir en directo se habría leído como ~4,4
+    mal = analisis.leer_barra(franja(DIR, 0.3, analisis.GOTA_YO["directo"]), *REP)
+    assert mal is not None and mal > 4
+
+
+def test_otra_pantalla_sin_gota_ni_barra_no_tiene_lectura():
+    serie, rep = analisis.leer_fotogramas(directo(0.5) + franja() + franja() + directo(0.5))
+    assert serie[1][1] is None and rep is False
+    assert analisis.leer_fotogramas(b"") == ([], False)
 
 
 @pytest.mark.parametrize("ancho,alto", [(864, 1920), (1080, 2400), (720, 1600)])
@@ -108,10 +152,11 @@ def test_ver_sin_analizar(cliente, tmp_path):
 def test_analizar_con_ffmpeg_simulado(cliente, tmp_path, monkeypatch):
     vid = video_listo(tmp_path)
     monkeypatch.setattr(analisis, "tamano", lambda ruta: (864, 1920))
-    monkeypatch.setattr(analisis, "extraer", lambda ruta: franja(0.6) + franja(0.4) + franja(0.6) + franja(0.5))
+    monkeypatch.setattr(analisis, "extraer", lambda ruta: repeticion(0.6, 0.4) + repeticion(0.6, 0.5))
     analisis.analizar(vid)
     a = cliente.get(f"/api/videos/{vid}/analisis").get_json()
     assert a["estado"] == "listo" and a["repeticion"] is True and a["fps"] == analisis.FPS
+    assert a["version"] == analisis.VERSION == 2
     assert a["serie"] == [[0.0, 4.0, 6.0], [0.5, 5.0, 6.0]]
 
 
@@ -122,7 +167,7 @@ def test_analizar_proporcion_o_sin_barra_da_error_claro(cliente, tmp_path, monke
     a = analisis.leer(vid)
     assert a["estado"] == "error" and "proporción" in a["error"]
     monkeypatch.setattr(analisis, "tamano", lambda ruta: (864, 1920))
-    monkeypatch.setattr(analisis, "extraer", lambda ruta: franja(0) + franja(0))
+    monkeypatch.setattr(analisis, "extraer", lambda ruta: franja() + franja())
     analisis.analizar(vid)
     assert "barra de elixir" in analisis.leer(vid)["error"]
 
@@ -133,7 +178,7 @@ def test_analizar_un_video_borrado_no_deja_ficheros(cliente, tmp_path, monkeypat
 
     def borra_y_extrae(ruta):
         cliente.delete(f"/api/videos/{vid}")
-        return franja(0.5) + franja(0.5)
+        return repeticion(0.5, 0.5)
 
     monkeypatch.setattr(analisis, "extraer", borra_y_extrae)
     analisis.analizar(vid)
@@ -182,14 +227,17 @@ def test_el_trabajador_atiende_analisis_y_conversiones(cliente, tmp_path, monkey
 
 # --- ffmpeg real -------------------------------------------------------------------------
 
-def video_con_barras(ruta, ancho, alto, frac_rival, frac_yo):
-    """Vídeo de 2 s con las dos barras magenta a la longitud dada (en coordenadas de 864x1920)."""
+def video_con_barras(ruta, ancho, alto, frac_rival, frac_yo, estilo="repeticion"):
+    """Vídeo de 2 s con las barras magenta (y sus gotas) en coordenadas de 864x1920 escaladas.
+    En «directo» no hay barra del rival y la tuya está más a la derecha."""
     sx, sy = ancho / 864, alto / 1920
-    x0, largo = 80 * sx, 755 * sx
-    cajas = [
-        "drawbox=x=%d:y=%d:w=%d:h=%d:color=0xE65AE1:t=fill" % (x0, 122 * sy, largo * frac_rival, 18 * sy),
-        "drawbox=x=%d:y=%d:w=%d:h=%d:color=0xE65AE1:t=fill" % (x0, 1870 * sy, largo * frac_yo, 18 * sy),
-    ]
+    caja = lambda x, y, w, h: "drawbox=x=%d:y=%d:w=%d:h=%d:color=0xE65AE1:t=fill" % (x * sx, y * sy, max(1, w * sx), h * sy)
+    cajas = []
+    if estilo == "repeticion":
+        cajas += [caja(80, 124, 756 * frac_rival, 22), caja(36, 124, 32, 22)]          # barra y gota del rival
+        cajas += [caja(80, 1872, 756 * frac_yo, 22), caja(36, 1872, 32, 22)]           # tuyas
+    else:
+        cajas += [caja(238, 1872, 594 * frac_yo, 22), caja(190, 1872, 40, 22)]
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
                     "color=c=0x283C64:s=%dx%d:r=10:d=2" % (ancho, alto), "-vf", ",".join(cajas),
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", str(ruta)], check=True)
@@ -197,7 +245,7 @@ def video_con_barras(ruta, ancho, alto, frac_rival, frac_yo):
 
 @pytest.mark.skipif(not HAY_FFMPEG, reason="ffmpeg/ffprobe no instalados")
 @pytest.mark.parametrize("ancho,alto", [(864, 1920), (1080, 2400)])
-def test_analisis_real(cliente, tmp_path, ancho, alto):
+def test_analisis_real_repeticion(cliente, tmp_path, ancho, alto):
     vid = video_listo(tmp_path)
     video_con_barras(tmp_path / (vid + ".mp4"), ancho, alto, 0.7, 0.3)
     analisis.analizar(vid)
@@ -207,6 +255,19 @@ def test_analisis_real(cliente, tmp_path, ancho, alto):
     assert len(a["serie"]) == 4                              # 2 s a 2 fps
     for t, yo, rival in a["serie"]:
         assert abs(yo - 3.0) <= 0.3 and abs(rival - 7.0) <= 0.3, (t, yo, rival)
+
+
+@pytest.mark.skipif(not HAY_FFMPEG, reason="ffmpeg/ffprobe no instalados")
+@pytest.mark.parametrize("frac,esperado", [(0.3, 3.0), (0.0, 0.0)])
+def test_analisis_real_directo(cliente, tmp_path, frac, esperado):
+    vid = video_listo(tmp_path)
+    video_con_barras(tmp_path / (vid + ".mp4"), 864, 1920, 0, frac, estilo="directo")
+    analisis.analizar(vid)
+    a = analisis.leer(vid)
+    assert a["estado"] == "listo", a
+    assert a["repeticion"] is False
+    for t, yo, rival in a["serie"]:
+        assert rival is None and abs(yo - esperado) <= 0.3, (t, yo, rival)
 
 
 @pytest.mark.skipif(not HAY_FFMPEG, reason="ffmpeg/ffprobe no instalados")
